@@ -3,7 +3,7 @@
  * it is easy to migrate. Corrupt or foreign data falls back to defaults instead of crashing.
  */
 export type Locale = 'en' | 'zh-CN'
-export type Quality = 'low' | 'medium' | 'high'
+export type Quality = 'low' | 'medium' | 'high' | 'ultra'
 /** One finished race on the local leaderboard (sorted by total time). */
 export type RaceEntry = { name: string; character: string; time: number; place: number; bestLap: number; at: number }
 
@@ -20,6 +20,10 @@ export type SaveData = {
   locale: Locale | ''
   musicVolume: number
   sfxVolume: number
+  envVolume: number
+  weatherVolume: number
+  weatherPreset: string
+  timeOfDay: string
   muted: boolean
   /** Steering sensitivity multiplier (0.5..2). */
   sensitivity: number
@@ -42,6 +46,11 @@ export type SaveData = {
   unlockedTrackIds: string[]
   equippedKartId: string
   equippedTrackId: string
+  equippedVfxId?: string
+  equippedVfxLoadout?: Record<string, string>
+  equippedStuntId?: string
+  equippedEmoteId?: string
+  stuntAutoCycle?: boolean
   garageCustomization: GarageCustomization
 }
 
@@ -65,6 +74,10 @@ export function defaultSave(): SaveData {
     locale: '',
     musicVolume: 0.7,
     sfxVolume: 0.8,
+    envVolume: 0.75,
+    weatherVolume: 0.8,
+    weatherPreset: 'auto',
+    timeOfDay: 'auto',
     muted: false,
     sensitivity: 1,
     quality: 'high',
@@ -124,6 +137,17 @@ function readCustomization(value: unknown, fallback: GarageCustomization): Garag
   }
 }
 
+const VFX_CAT_KEYS = new Set(['marvel', 'dc', 'movies', 'series', 'anime'])
+
+function readVfxLoadout(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (VFX_CAT_KEYS.has(k) && isId(v)) out[k] = v
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 function readTimeTrialBests(value: unknown): Record<string, number> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   const bests: Record<string, number> = {}
@@ -166,9 +190,13 @@ export function parseSave(raw: string | null): SaveData {
     locale: data.locale === 'en' || data.locale === 'zh-CN' ? data.locale : '',
     musicVolume: clamp01(data.musicVolume, base.musicVolume),
     sfxVolume: clamp01(data.sfxVolume, base.sfxVolume),
+    envVolume: clamp01(data.envVolume, base.envVolume),
+    weatherVolume: clamp01(data.weatherVolume, base.weatherVolume),
+    weatherPreset: typeof data.weatherPreset === 'string' && ID_PATTERN.test(data.weatherPreset) ? data.weatherPreset : base.weatherPreset,
+    timeOfDay: typeof data.timeOfDay === 'string' && ID_PATTERN.test(data.timeOfDay) ? data.timeOfDay : base.timeOfDay,
     muted: data.muted === true,
     sensitivity: typeof data.sensitivity === 'number' && Number.isFinite(data.sensitivity) && data.sensitivity >= 0.5 && data.sensitivity <= 2 ? data.sensitivity : base.sensitivity,
-    quality: data.quality === 'low' || data.quality === 'medium' || data.quality === 'high' ? data.quality : base.quality,
+    quality: data.quality === 'low' || data.quality === 'medium' || data.quality === 'high' || data.quality === 'ultra' ? data.quality : base.quality,
     reducedMotion: data.reducedMotion === true,
     autoGas: data.autoGas !== false,
     tutorialDone: data.tutorialDone === true,
@@ -197,6 +225,11 @@ export function parseSave(raw: string | null): SaveData {
     unlockedTrackIds,
     equippedKartId,
     equippedTrackId,
+    ...(isId(data.equippedVfxId) ? { equippedVfxId: data.equippedVfxId } : {}),
+    ...(readVfxLoadout(data.equippedVfxLoadout) ? { equippedVfxLoadout: readVfxLoadout(data.equippedVfxLoadout) } : {}),
+    ...(isId(data.equippedStuntId) ? { equippedStuntId: data.equippedStuntId } : {}),
+    ...(isId(data.equippedEmoteId) ? { equippedEmoteId: data.equippedEmoteId } : {}),
+    ...(typeof data.stuntAutoCycle === 'boolean' ? { stuntAutoCycle: data.stuntAutoCycle } : {}),
     garageCustomization: readCustomization(data.garageCustomization, base.garageCustomization),
   }
 }

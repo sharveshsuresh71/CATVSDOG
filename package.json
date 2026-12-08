@@ -4,17 +4,24 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --config vite.config.ts",
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --config vite.config.ts --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@types/express": "^5.0.6",
+    "@types/ws": "^8.18.2",
+    "express": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "three": "^0.186.1"
+    "three": "^0.186.1",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.3",
@@ -24,6 +31,5 @@
     "typescript": "^5.9.3",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"
-  },
-  "packageManager": "pnpm@10.18.0"
+  }
 }

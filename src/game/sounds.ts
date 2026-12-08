@@ -154,6 +154,31 @@ export function registerSounds(a: Audio): void {
     s.tone(300, 620, 0.16, 'sine', 0.16)
     s.tone(620, 300, 0.16, 'sine', 0.14, 0.14)
   })
+  a.register('weather_thunder', (s, o) => {
+    s.noise(1.4, 0.55 * o.gain, 'lowpass', 240, 65, 0, 0.9)
+    s.noise(0.5, 0.25 * o.gain, 'bandpass', 720, 180, 0.04, 1.4)
+    s.tone(92, 34, 0.85, 'sawtooth', 0.16 * o.gain)
+  })
+  a.register('vfx_laser', s => {
+    s.tone(1800, 420, 0.26, 'sawtooth', 0.14)
+    s.noise(0.18, 0.16, 'bandpass', 2400, 900)
+  })
+  a.register('vfx_portal', s => {
+    s.tone(360, 1240, 0.36, 'sine', 0.15)
+    s.tone(540, 1860, 0.36, 'triangle', 0.1, 0.04)
+  })
+  a.register('vfx_howl', s => {
+    s.tone(420, 740, 0.35, 'triangle', 0.14)
+    s.tone(740, 390, 0.45, 'sine', 0.12, 0.32)
+  })
+  a.register('vfx_freeze', s => {
+    s.tone(1900, 2900, 0.35, 'sine', 0.13)
+    s.noise(0.32, 0.18, 'highpass', 3600, 7200)
+  })
+  a.register('vfx_prism', s => {
+    ;[523, 659, 784, 1047].forEach((f, i) => s.tone(f, f * 1.15, 0.22, 'triangle', 0.1, i * 0.04))
+    s.noise(0.3, 0.22, 'bandpass', 1800, 600)
+  })
   // Character intro motifs: four short notes in each racer's own voice.
   for (const [id, theme] of Object.entries(CHARACTER_THEMES)) {
     if (!theme) continue

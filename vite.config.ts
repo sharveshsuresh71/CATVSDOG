@@ -9,8 +9,8 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     server: {
-      host: env.HOST ?? '127.0.0.1', port, strictPort: true,
-      allowedHosts: ['localhost', '127.0.0.1'],
+      host: env.HOST ?? '0.0.0.0', port, strictPort: true,
+      allowedHosts: true,
     },
     build: { target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 4600, sourcemap: false },
     test: { environment: 'node', include: ['tests/**/*.test.{ts,mjs}'] },

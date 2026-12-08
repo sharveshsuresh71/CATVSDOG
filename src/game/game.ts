@@ -1,18 +1,19 @@
-﻿import * as THREE from 'three'
+import * as THREE from 'three'
 import { Sequencer, type Audio, type LoopVoice } from '../engine/audio'
-import type { Input } from '../engine/input'
+import type { ChordCommand, ChordKind, Input } from '../engine/input'
 import { Physics } from '../engine/physics'
 import type { Renderer } from '../engine/renderer'
 import type { Quality } from '../engine/save'
 import { SplineDriver, type Obstacle } from '../engine/splineAi'
+import { EnvironmentController } from '../environment/EnvironmentController'
 import { ChaseCamera } from './camera'
 import { CAT_DOG_ROSTER, characterById, type Character } from './characters'
 import { CONFIG, type ItemKind } from './config'
 import { AMBIENT_THEMES, Fx } from './fx'
-import { animateChibi, buildChibiRacer, type ChibiRacer } from './chibi'
+import { animateChibi, type ChibiRacer } from './chibi'
 import { Items } from './items'
-import { buildKart, KART_PROFILES, type KartCustomization, type KartProfileId, type KartView } from './kartModel'
-import { driverFor, makeAnimatedRider, seatRiderOnKart, type DriverModels } from './animated-rider'
+import { buildKart, KART_PROFILES, updateKartSpecialFx, type KartCustomization, type KartProfileId, type KartView } from './kartModel'
+import { driverFor, makeAnimatedRider, makeChibiRider, seatRiderOnKart, type AnimatedRider, type DriverModels } from './animated-rider'
 import { modeUsesItems, type GameMode } from './modes'
 import { DIFFICULTY_PROFILES, rivalsFor, type Difficulty } from './difficulty'
 import { powerFor, type PowerVfx } from './powers'
@@ -23,6 +24,35 @@ import { buildScenery, type Scenery } from './scenery'
 import { registerSounds } from './sounds'
 import { Track, WALL } from './track'
 import type { TrackId } from './track-data'
+import { emoteProfileFor } from './cute-pets'
+import {
+  DEFAULT_VFX_LOADOUT,
+  EpicVfxManager,
+  VFX_CATEGORIES,
+  VFX_CATEGORY_META,
+  draftOpponentLoadouts,
+  normalizeVfxLoadout,
+  skillBonusFor,
+  vfxById,
+  type VfxCategory,
+  type VfxLoadout,
+} from './epic-vfx'
+import {
+  EMOTE_CATALOG,
+  STUNT_CATALOG,
+  emoteByChord,
+  emoteById,
+  evaluateStuntPose,
+  stuntByChord,
+  stuntById,
+  stuntKeyHint,
+  stuntsInCategory,
+  type GameEmoteDef,
+  type StuntCategory,
+  type StuntDef,
+} from './stunts'
+import { applyPoseToRemote, disposeRemoteFriendKart, spawnRemoteFriendKart, updateRemoteFriendKart, type RemoteFriendKart } from './remote-karts'
+import type { CoopPose, CoopRaceEvent, CoopRoom } from '../net/coop-client'
 
 export type Mode = 'title' | 'select' | 'playing' | 'paused' | 'ended'
 export type Phase = 'intro' | 'countdown' | 'racing' | 'done'
@@ -46,16 +76,48 @@ export type HudState = {
   boost: boolean
   wrongWay: boolean
   beeWarning: boolean
-  map: { x: number; z: number; color: string; me: boolean; place: number }[]
+  map: { x: number; z: number; color: string; me: boolean; friend?: boolean; place: number }[]
   finished: boolean
   countdown: number
   nitro: number
   power: { name: string; color: string; ready: number } | null
+  ultimate: { id: string; name: string; icon: string; color: string; category: string; ready: number } | null
+  skills: {
+    slot: number
+    key: string
+    id: string
+    name: string
+    icon: string
+    color: string
+    category: VfxCategory
+    catShort: string
+    catLabel: string
+    bonusTag: string
+    ready: number
+    cooldownLeft: number
+  }[]
+  stunt: {
+    id: string
+    num: number
+    name: string
+    icon: string
+    color: string
+    ready: number
+    points: number
+    combo: number
+    uniqueDone: number
+    autoCycle: boolean
+    keyHint: string
+    activeName?: string
+  } | null
+  emote: { id: string; icon: string; name: string; ready: number } | null
+  activeChord: ChordKind | null
   teamScore?: { cats: number; dogs: number }
+  coopScore?: { squad: number; rivals: number; code: string; friends: number; subMode: 'coop-team' | 'vs-friends' }
 }
 
-export type ResultRow = { place: number; character: string; time: number; bestLap: number; me: boolean; estimated: boolean }
-export type RaceResult = { rows: ResultRow[]; place: number; time: number; bestLap: number; character: string; mode: GameMode; trackId: TrackId }
+export type ResultRow = { place: number; character: string; time: number; bestLap: number; me: boolean; estimated: boolean; label?: string; isFriend?: boolean }
+export type RaceResult = { rows: ResultRow[]; place: number; time: number; bestLap: number; character: string; mode: GameMode; trackId: TrackId; coopSummary?: { code: string; subMode: 'coop-team' | 'vs-friends'; squadScore: number; rivalScore: number; won: boolean } }
 
 export type Hint = 'drive' | 'drift' | 'driftRelease' | 'crate' | 'item' | 'shortcut' | 'none'
 
@@ -69,6 +131,7 @@ export type GameHooks = {
   toast(key: string, vars?: Record<string, string | number>): void
   finished(result: RaceResult): void
   replayEnded(): void
+  coopRaceEvent?(kind: CoopRaceEvent['kind'], extra?: { vfxId?: string; stuntId?: string; emoteId?: string; time?: number }): void
 }
 
 const SKILLS = [0.66, 0.58, 0.52, 0.46, 0.40]
@@ -87,7 +150,28 @@ export class Game {
   player?: Racer
   private physics: Physics
   private scenery: Scenery
+  private environment!: EnvironmentController
   private fx: Fx
+  private epicVfx: EpicVfxManager
+  private equippedVfxId = ''
+  private vfxLoadout: VfxLoadout = { ...DEFAULT_VFX_LOADOUT }
+  private equippedStuntId = STUNT_CATALOG[0].id
+  private stuntAutoCycle = true
+  private stuntCycleIndex = 0
+  private stuntCatIndex: Record<StuntCategory, number> = { flips: 0, rolls: 0, spins: 0, wheelies: 0, extreme: 0 }
+  private stuntScore = 0
+  private stuntCombo = 0
+  private stuntComboTimer = 0
+  private stuntUniqueDone = new Set<string>()
+  private equippedEmoteId = ''
+  private showroomStunt: { def: StuntDef; age: number; baseBodyY: number; baseRiderY: number } | null = null
+  private showroomEmote: { def: GameEmoteDef; age: number; baseRiderY: number } | null = null
+  private rivalToastCooldown = 0
+  private preRaceFxTimer = 0
+  private fireworkTimer = 0
+  private remoteFriends = new Map<string, RemoteFriendKart>()
+  private coopRoom: CoopRoom | null = null
+  private localCoopClientId = ''
   private items!: Items
   private readonly music: Sequencer
   private time = 0
@@ -113,7 +197,7 @@ export class Game {
   private squeal?: LoopVoice
   private wind?: LoopVoice
   private buzz?: LoopVoice
-  private showroom?: { view: KartView; id: string }
+  private showroom?: { view: KartView; rider?: AnimatedRider; id: string; charId: string }
   private selectSnap = false
   private showroomReach = 3
   private showroomHeight = 1.2
@@ -126,7 +210,7 @@ export class Game {
   private eliminationTimer = 0
   private podium?: THREE.Group
   /** Podium characters for places 1 to 3, animated by updatePodium. */
-  private podiumActors: { chibi: ChibiRacer; place: number }[] = []
+  private podiumActors: { rider?: AnimatedRider; chibi?: ChibiRacer; place: number; charId: string }[] = []
   /** Race replay: poses recorded at 30 Hz from the start of the race, and the playback clock while it plays. */
   private replayFrames: { t: number; pos: Float32Array; yaw: Float32Array }[] = []
   private replayAccum = 0
@@ -138,9 +222,11 @@ export class Game {
     this.physics = new Physics(-26)
     this.track = new Track(this.physics, trackId)
     this.scene.add(this.track.group)
-    this.scenery = buildScenery(this.scene, this.track, renderer.shadowMapSize)
+    this.scenery = buildScenery(this.scene, this.track, renderer.shadowMapSize, renderer.gl)
     this.fx = new Fx(this.scene)
+    this.epicVfx = new EpicVfxManager(this.scene)
     this.fx.setAmbientTheme(AMBIENT_THEMES[trackId])
+    this.environment = new EnvironmentController(this.scene, this.track, this.scenery, this.audio, this.fx, quality)
     this.setQuality(quality)
     this.items = new Items(this.scene, this.physics, this.track, this.fx, {
       sfx: (name, at, gain) => this.sfxAt(name, at, gain),
@@ -158,32 +244,47 @@ export class Game {
     })
     registerSounds(audio)
     this.music = new Sequencer(audio)
-    // Showroom podium on the lawn beside the start straight.
+    // Showroom podium grounded neatly on the flattened lawn terrace beside the start straight.
     const smp = this.track.main.at(this.track.length - 60)
-    this.showroomAt = smp.pos.clone().addScaledVector(smp.right, -(WALL + 16))
-    this.showroomAt.y = smp.pos.y + 34
-    const podium = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.8, 0.6, 16), new THREE.MeshStandardMaterial({ color: '#ffe3f0', flatShading: true, roughness: 0.4 }))
-    podium.position.copy(this.showroomAt).setY(this.showroomAt.y - 0.3)
+    const lawnPos = smp.pos.clone().addScaledVector(smp.right, -(WALL + 16))
+    const groundY = smp.pos.y - 0.12
+    this.showroomAt = lawnPos.clone().setY(groundY + 0.45)
+    const podium = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.8, 4.3, 0.45, 32),
+      new THREE.MeshPhysicalMaterial({ color: '#2b323d', roughness: 0.35, metalness: 0.55, clearcoat: 0.6 }),
+    )
+    podium.position.set(lawnPos.x, groundY + 0.225, lawnPos.z)
     podium.receiveShadow = true
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.18, 6, 32), new THREE.MeshStandardMaterial({ color: '#ff6fa8', flatShading: true }))
+    podium.castShadow = true
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(3.85, 0.12, 12, 48),
+      new THREE.MeshBasicMaterial({ color: '#42f2d8', toneMapped: false }),
+    )
     ring.rotation.x = Math.PI / 2
-    ring.position.copy(this.showroomAt)
+    ring.position.set(lawnPos.x, groundY + 0.44, lawnPos.z)
     this.scene.add(podium, ring)
     this.startAttract()
   }
 
   // â”€â”€â”€ lifecycle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+  private clearRemoteFriends(): void {
+    for (const rk of this.remoteFriends.values()) disposeRemoteFriendKart(rk, this.scene)
+    this.remoteFriends.clear()
+  }
+
   private clearRace(): void {
     for (const r of this.racers) {
       this.scene.remove(r.view.root, r.view.shadow, ...r.trails.map(t => t.mesh))
       r.kart.dispose()
     }
+    this.clearRemoteFriends()
     this.racers = []
     this.ordered = []
     this.player = undefined
     this.items.reset()
     this.fx.clear()
+    this.epicVfx.clear()
     this.trick.clear()
     this.launched.clear()
   }
@@ -192,13 +293,220 @@ export class Game {
     this.removeShowroom()
     this.removePodium()
     this.clearRace()
+    this.epicVfx.dispose()
+    this.environment?.dispose()
     this.stopLoops()
     this.music.stop()
     this.physics.dispose()
     this.scene.clear()
   }
 
-  /** Fires the racer's unique power if it is ready. Time Trial has no attacks, so powers stay off there too. */
+  setEquippedVfx(vfxId: string): void {
+    this.equippedVfxId = vfxId
+    if (vfxId) {
+      const def = vfxById(vfxId)
+      this.vfxLoadout = { ...this.vfxLoadout, [def.category]: def.id }
+    }
+  }
+
+  setVfxLoadout(loadout: Partial<Record<string, string>> | null | undefined, legacySingleVfxId?: string): void {
+    this.vfxLoadout = normalizeVfxLoadout(loadout, legacySingleVfxId ?? this.equippedVfxId)
+  }
+
+  getVfxLoadout(): VfxLoadout {
+    return { ...this.vfxLoadout }
+  }
+
+  /** Summary of each AI rival's exclusive 5-skill draft (strictly excluding player's 5 picks). */
+  getOpponentDraftSummary(): { charId: string; name: string; skills: string[] }[] {
+    return this.racers
+      .filter(r => !r.isPlayer && r.vfxLoadout.length === 5)
+      .map(r => ({ charId: r.character.id, name: r.character.id, skills: [...r.vfxLoadout] }))
+  }
+
+  activeVfxIdFor(characterId: string): string {
+    if (this.equippedVfxId) return vfxById(this.equippedVfxId).id
+    const defaultCat = vfxById(emoteProfileFor(characterId).defaultVfxId).category
+    return this.vfxLoadout[defaultCat] ?? emoteProfileFor(characterId).defaultVfxId
+  }
+
+  setStuntPrefs(stuntId?: string, autoCycle?: boolean): void {
+    if (stuntId) {
+      const def = stuntById(stuntId)
+      this.equippedStuntId = def.id
+      const idx = STUNT_CATALOG.findIndex(s => s.id === def.id)
+      if (idx >= 0) this.stuntCycleIndex = idx
+    }
+    if (typeof autoCycle === 'boolean') this.stuntAutoCycle = autoCycle
+  }
+
+  setEquippedEmote(emoteId?: string): void {
+    this.equippedEmoteId = emoteId ? emoteById(emoteId).id : ''
+  }
+
+  /** Live 3D showroom preview of any of the 10 adorable global emotes (or the pet's default emote). */
+  previewShowroomEmote(emoteId?: string): void {
+    if (!this.showroom) return
+    const targetId = emoteId ?? this.equippedEmoteId
+    this.showroom.rider?.triggerEmote('emote', 2.2)
+    if (targetId) {
+      const def = emoteById(targetId)
+      const baseRiderY = this.showroomEmote?.baseRiderY ?? this.showroom.rider?.root.position.y ?? 0
+      this.showroomEmote = { def, age: 0, baseRiderY }
+      this.epicVfx.spawnCuteBurst(
+        this.showroomAt.clone().add(new THREE.Vector3(0, 1.38, 0)),
+        def.shape,
+        def.colors,
+        22,
+        1.18,
+      )
+      this.audio.play('hop', { rate: def.pitch })
+      return
+    }
+    const prof = emoteProfileFor(this.showroom.charId)
+    this.epicVfx.spawnCuteBurst(
+      this.showroomAt.clone().add(new THREE.Vector3(0, 1.35, 0)),
+      prof.shape,
+      prof.preRaceColors,
+      20,
+      1.15,
+    )
+    this.audio.play('hop', { rate: 1.35 })
+  }
+
+  /** Live 3D showroom preview of ANY of the 30 default stunts right on the turntable kart! */
+  previewShowroomStunt(stuntId: string): void {
+    if (!this.showroom) return
+    const def = stuntById(stuntId)
+    const baseBodyY = this.showroomStunt?.baseBodyY ?? this.showroom.view.body.position.y
+    const baseRiderY = this.showroomStunt?.baseRiderY ?? this.showroomEmote?.baseRiderY ?? this.showroom.rider?.root.position.y ?? 0
+    this.showroomStunt = { def, age: 0, baseBodyY, baseRiderY }
+    this.showroom.rider?.triggerEmote('boost', def.duration + 0.35)
+    this.fx.ring(this.showroomAt.clone().add(new THREE.Vector3(0, 0.25, 0)), def.color, 9, 8, 0.7)
+    this.epicVfx.spawnCuteBurst(
+      this.showroomAt.clone().add(new THREE.Vector3(0, 1.1, 0)),
+      def.particle,
+      [def.color, '#ffffff', '#ffd84d'],
+      14,
+      0.95,
+    )
+    this.audio.play('hop', { rate: 1.35 })
+  }
+
+  /** Live 3D showroom preview of ANY of the 30 cinematic VFX right around the selected pet! */
+  previewShowroomVfx(vfxId: string): void {
+    if (!this.showroom) return
+    this.showroom.rider?.triggerEmote('boost', 1.4)
+    const yaw = this.showroom.view.root.rotation.y
+    this.epicVfx.trigger(
+      vfxId,
+      this.showroomAt.clone().add(new THREE.Vector3(0, 0.2, 0)),
+      yaw,
+      () => (this.showroom ? { pos: this.showroomAt.clone().add(new THREE.Vector3(0, 0.2, 0)), yaw: this.showroom.view.root.rotation.y } : null),
+      0.85,
+    )
+    this.audio.play('boost', { rate: 1.15 })
+  }
+
+  /** Configure remote Co-op friends for the active race room. */
+  setCoopSession(room: CoopRoom | null, localClientId: string): void {
+    this.coopRoom = room
+    this.localCoopClientId = localClientId
+    if (!room) {
+      this.clearRemoteFriends()
+      return
+    }
+    const isTeammate = room.subMode === 'coop-team'
+    const keepIds = new Set<string>()
+    for (const p of room.players) {
+      if (p.clientId === localClientId) continue
+      keepIds.add(p.clientId)
+      const existing = this.remoteFriends.get(p.clientId)
+      if (existing) {
+        existing.connected = p.connected
+        existing.finished = p.finished
+        existing.finishTime = p.finishTime
+      } else if (this.mode === 'playing') {
+        const slot = this.track.gridSlot(Math.min(7, p.slot))
+        const rk = spawnRemoteFriendKart(p, slot, isTeammate)
+        this.scene.add(rk.view.root, rk.view.shadow)
+        this.remoteFriends.set(p.clientId, rk)
+      }
+    }
+    for (const [id, rk] of this.remoteFriends.entries()) {
+      if (!keepIds.has(id)) {
+        disposeRemoteFriendKart(rk, this.scene)
+        this.remoteFriends.delete(id)
+      }
+    }
+  }
+
+  applyRemotePose(pose: CoopPose): void {
+    const rk = this.remoteFriends.get(pose.clientId)
+    if (!rk) return
+    rk.connected = true
+    applyPoseToRemote(rk, pose)
+  }
+
+  applyRemoteEvent(event: CoopRaceEvent): void {
+    const rk = this.remoteFriends.get(event.clientId)
+    if (!rk) return
+    const prof = emoteProfileFor(rk.characterId)
+    if (event.kind === 'emote') {
+      const def = event.emoteId ? emoteById(event.emoteId) : null
+      rk.rider.triggerEmote('emote', def?.duration ?? 2.0)
+      this.epicVfx.spawnCuteBurst(
+        rk.pos.clone().add(new THREE.Vector3(0, 1.3, 0)),
+        def ? def.shape : prof.shape,
+        def ? def.colors : prof.preRaceColors,
+        18,
+        1.05,
+        () => ({ pos: rk.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), yaw: rk.yaw }),
+      )
+    } else if (event.kind === 'stunt') {
+      const st = stuntById(event.stuntId)
+      rk.rider.triggerEmote('boost', st.duration + 0.3)
+      this.fx.ring(rk.pos, st.color, 9, 8, 0.7)
+      this.epicVfx.spawnCuteBurst(
+        rk.pos.clone().add(new THREE.Vector3(0, 1.1, 0)),
+        st.particle,
+        [st.color, '#ffffff', '#ffd84d'],
+        12,
+        0.9,
+      )
+    } else if (event.kind === 'vfx' || event.kind === 'power') {
+      const id = event.vfxId ?? prof.defaultVfxId
+      rk.rider.triggerEmote('boost', 1.2)
+      this.epicVfx.trigger(id, rk.pos.clone(), rk.yaw, () => ({ pos: rk.pos.clone(), yaw: rk.yaw }))
+    } else if (event.kind === 'finish') {
+      rk.finished = true
+      rk.finishTime = event.time ?? this.raceTime
+      rk.rider.triggerEmote('victory', 999)
+      this.epicVfx.spawnCuteBurst(rk.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), prof.shape, prof.victoryColors, 24, 1.25)
+      this.hooks.toast('toast.coopFinish', { name: event.name })
+    }
+  }
+
+  /** Local player snapshot used by 20 Hz WebSocket Co-op synchronization. */
+  playerPoseSnapshot(): Omit<CoopPose, 'clientId' | 't'> | null {
+    const p = this.player
+    if (!p || this.mode !== 'playing') return null
+    return {
+      x: p.position.x,
+      y: p.position.y,
+      z: p.position.z,
+      yaw: p.kart.yaw,
+      speed: p.kart.speed,
+      steer: p.input.steer,
+      driftTier: p.kart.driftTier,
+      boost: p.kart.boostTime > 0,
+      lap: currentLap(p.progress),
+      progressU: p.progress.u,
+      place: p.finished ? p.finishPlace : p.place,
+    }
+  }
+
+  /** Fires the racer's unique pet superpower (Q) plus a paired cinematic 3D VFX! */
   private usePower(r: Racer): boolean {
     const power = powerFor(r.character.id)
     if (!power || !modeUsesItems(this.raceMode) || r.powerCooldown > 0 || r.eliminated || r.finished || r.respawnTime > 0) return false
@@ -212,8 +520,262 @@ export class Game {
     if (e.cancelDrift) r.kart.cancelDrift()
     if (e.fire) this.items.fire(r, e.fire, this.ordered)
     this.powerVfx(r, power.vfx, power.color)
+    const prof = emoteProfileFor(r.character.id)
+    this.epicVfx.trigger(prof.defaultVfxId, r.position.clone(), r.kart.yaw, () => ({ pos: r.position.clone(), yaw: r.kart.yaw }), 0.78)
+    r.triggerEmote(0.9)
     this.audio.play(`power_${power.vfx}`)
+    if (r.isPlayer) {
+      this.cam.punch(0.55)
+      this.hooks.coopRaceEvent?.('power', { vfxId: prof.defaultVfxId })
+    }
     return true
+  }
+
+  /** Fires a specific slot (0..4) from the player's 5 picked universe skills (keys 1–5 / HUD bar). */
+  triggerPlayerSkill(slotIndex: number): boolean {
+    const p = this.player
+    if (!p || this.mode !== 'playing' || (this.phase !== 'racing' && this.raceMode !== 'practice')) return false
+    return this.useSkillSlot(p, slotIndex)
+  }
+
+  /** Fires the next ready skill from the player's 5-skill deck (F key / gamepad / touch VFX button). */
+  triggerPlayerUltimate(): boolean {
+    const p = this.player
+    if (!p || this.mode !== 'playing' || (this.phase !== 'racing' && this.raceMode !== 'practice')) return false
+    const total = p.vfxLoadout.length || VFX_CATEGORIES.length
+    for (let offset = 0; offset < total; offset += 1) {
+      const idx = (p.vfxNextIndex + offset) % total
+      if ((p.vfxCooldowns[idx] ?? 0) <= 0) {
+        const fired = this.useSkillSlot(p, idx)
+        if (fired) p.vfxNextIndex = (idx + 1) % total
+        return fired
+      }
+    }
+    return false
+  }
+
+  private skillCooldownDuration(vfxId: string): number {
+    // Independent cooldown per slot (~12–15s) so cycling all 5 skills feels lively and strategic.
+    return vfxById(vfxId).cooldown + 4
+  }
+
+  private isFriendly(a: Racer, b: Racer): boolean {
+    if (a === b) return true
+    if (this.raceMode === 'cat-vs-dog' && a.character.group === b.character.group) return true
+    return false
+  }
+
+  private useSkillSlot(r: Racer, slotIndex: number): boolean {
+    if (slotIndex < 0 || slotIndex >= VFX_CATEGORIES.length) return false
+    if (r.eliminated || r.respawnTime > 0 || r.vfxGlobalCooldown > 0) return false
+    if ((r.vfxCooldowns[slotIndex] ?? 0) > 0) return false
+    const vfxId = r.vfxLoadout[slotIndex] ?? this.vfxLoadout[VFX_CATEGORIES[slotIndex]]
+    const def = vfxById(vfxId)
+    const bonus = skillBonusFor(def)
+    const cd = this.skillCooldownDuration(def.id)
+    r.vfxCooldowns[slotIndex] = cd
+    r.vfxGlobalCooldown = 0.75
+    r.vfxCooldown = Math.min(...r.vfxCooldowns)
+    r.powerTrail = 1.55
+    r.powerTrailColor = def.color
+
+    if (this.phase === 'racing') {
+      const boostMul = (def.boostMul ?? 1.24) + (bonus.extraBoostMul ?? 0)
+      const boostSec = def.boostSec ?? 1.15
+      r.kart.boost(boostSec, boostMul)
+      if (bonus.shieldSec) {
+        r.shieldTime = Math.max(r.shieldTime, bonus.shieldSec)
+      }
+      if (bonus.nitroGain) {
+        r.nitroCharge = Math.min(100, r.nitroCharge + bonus.nitroGain)
+      }
+      if (bonus.shockRadius) {
+        const radSq = bonus.shockRadius * bonus.shockRadius
+        this.fx.ring(r.position, def.color, bonus.shockRadius * 2.1, 12, 0.85)
+        for (const other of this.racers) {
+          if (this.isFriendly(r, other) || other.eliminated || other.finished || other.respawnTime > 0) continue
+          if (other.position.distanceToSquared(r.position) <= radSq) {
+            if (other.shielded) {
+              this.sfxAt('shieldPop', other.position)
+              if (other.isPlayer) this.hooks.hurt('blocked')
+            } else {
+              other.kart.spinOut(0.42, 0.76)
+              other.reactHit()
+            }
+          }
+        }
+      }
+    }
+
+    this.epicVfx.trigger(def.id, r.position.clone(), r.kart.yaw, () => ({ pos: r.position.clone(), yaw: r.kart.yaw }), r.isPlayer ? 1.05 : 0.92)
+    r.triggerEmote(1.05)
+    if (r.isPlayer) {
+      this.audio.play('boost', { rate: 1.18 + slotIndex * 0.04 })
+      this.cam.punch(bonus.kind === 'warp' ? 0.92 : 0.72)
+      this.cam.addTrauma(bonus.kind === 'blast' ? 0.34 : 0.22)
+      this.hooks.toast('toast.vfx', { icon: def.icon, name: `${def.name} · ${bonus.tag}` })
+      this.hooks.coopRaceEvent?.('vfx', { vfxId: def.id })
+    } else if (this.player && r.position.distanceToSquared(this.player.position) < 48 * 48) {
+      this.sfxAt('boost', r.position, 0.52)
+      if (this.rivalToastCooldown <= 0) {
+        this.rivalToastCooldown = 5.5
+        this.hooks.toast('toast.rivalVfx', {
+          name: r.character.id.toUpperCase(),
+          icon: def.icon,
+          skill: def.name,
+        })
+      }
+    }
+    return true
+  }
+
+  /** Executes any of the 30 default 3D stunts (T/V/Z, ramp trick, or clicking the Stunt Column). */
+  triggerPlayerStunt(stuntId?: string): boolean {
+    const p = this.player
+    if (!p || this.mode !== 'playing' || (this.phase !== 'racing' && this.raceMode !== 'practice')) return false
+    if (p.eliminated || p.respawnTime > 0 || p.stuntCooldown > 0) return false
+    let def: StuntDef
+    if (stuntId) {
+      def = stuntById(stuntId)
+      this.equippedStuntId = def.id
+      const idx = STUNT_CATALOG.findIndex(s => s.id === def.id)
+      if (idx >= 0) this.stuntCycleIndex = (idx + 1) % STUNT_CATALOG.length
+    } else if (this.stuntAutoCycle) {
+      def = STUNT_CATALOG[this.stuntCycleIndex % STUNT_CATALOG.length]
+      this.equippedStuntId = def.id
+      this.stuntCycleIndex = (this.stuntCycleIndex + 1) % STUNT_CATALOG.length
+    } else {
+      def = stuntById(this.equippedStuntId)
+    }
+    return this.performStunt(p, def)
+  }
+
+  private performStunt(r: Racer, def: StuntDef, rampBonus = false): boolean {
+    if (r.eliminated || r.respawnTime > 0) return false
+    r.activeStunt = { def, age: 0 }
+    r.stuntCooldown = Math.max(1.15, def.duration + 0.55)
+    r.powerTrail = Math.max(r.powerTrail, def.duration + 0.25)
+    r.powerTrailColor = def.color
+    r.bounce(-0.55)
+    r.triggerEmote(def.duration + 0.25)
+    if (this.phase === 'racing') {
+      const mul = rampBonus ? def.boostMul + 0.08 : def.boostMul
+      const sec = rampBonus ? def.boostSec + 0.22 : def.boostSec
+      r.kart.boost(sec, mul)
+      r.nitroCharge = Math.min(100, r.nitroCharge + def.nitroGain + (rampBonus ? 8 : 0))
+    }
+    this.fx.ring(r.position, def.color, rampBonus ? 14 : 10, 9, 0.72)
+    this.epicVfx.spawnCuteBurst(
+      r.position.clone().add(new THREE.Vector3(0, 1.15, 0)),
+      def.particle,
+      [def.color, '#ffffff', '#ffd84d'],
+      rampBonus ? 16 : 11,
+      0.92,
+      () => ({ pos: r.position.clone().add(new THREE.Vector3(0, 0.9, 0)), yaw: r.kart.yaw }),
+    )
+    if (r.isPlayer) {
+      this.stuntCombo = this.stuntComboTimer > 0 ? this.stuntCombo + 1 : 1
+      this.stuntComboTimer = 6.0
+      const earned = Math.round(def.points * (rampBonus ? 1.5 : 1) * (1 + Math.min(4, this.stuntCombo - 1) * 0.25))
+      this.stuntScore += earned
+      this.stuntUniqueDone.add(def.id)
+      this.audio.play('hop', { rate: 1.32 + Math.min(0.45, this.stuntCombo * 0.06) })
+      this.cam.punch(rampBonus ? 0.55 : 0.36)
+      const comboText = this.stuntCombo > 1 ? ` ×${this.stuntCombo}` : ''
+      this.hooks.toast('toast.stunt', {
+        icon: def.icon,
+        num: def.num,
+        name: def.name,
+        key: stuntKeyHint(def),
+        pts: `+${earned}${comboText}`,
+      })
+      this.hooks.coopRaceEvent?.('stunt', { stuntId: def.id })
+    }
+    return true
+  }
+
+  /** Executes a modifier chord (T/Y/U/B/V + 1..6 for 30 stunts, X + 1..9/0 for 10 emotes, or quick-tap). */
+  private handleChordCommand(cmd: ChordCommand, mode: 'race' | 'grid' | 'showroom'): void {
+    if (cmd.chord === 'emotes') {
+      const target = cmd.slot >= 0 ? emoteByChord(cmd.slot)?.id : undefined
+      if (mode === 'showroom') {
+        if (target) this.equippedEmoteId = target
+        this.previewShowroomEmote(target)
+      } else {
+        this.triggerPlayerEmote(target)
+      }
+      return
+    }
+    if (mode === 'grid') return
+    const cat: StuntCategory = cmd.chord
+    let def: StuntDef | null = null
+    if (cmd.slot >= 0) {
+      def = stuntByChord(cat, cmd.slot)
+    } else {
+      const list = stuntsInCategory(cat)
+      if (list.length > 0) {
+        const idx = this.stuntCatIndex[cat] % list.length
+        def = list[idx]
+        this.stuntCatIndex[cat] = (idx + 1) % list.length
+      }
+    }
+    if (!def) return
+    if (mode === 'showroom') {
+      this.equippedStuntId = def.id
+      this.previewShowroomStunt(def.id)
+    } else {
+      this.triggerPlayerStunt(def.id)
+    }
+  }
+
+  /** Triggers any of the 10 selectable adorable emotes (X / G key / Emote Column / HUD button). */
+  triggerPlayerEmote(emoteId?: string): boolean {
+    const p = this.player
+    if (!p || this.mode !== 'playing') return false
+    if (!emoteId && p.emoteCooldown > 0) return false
+    if (emoteId && p.emoteCooldown > 1.2) return false
+    const targetId = emoteId || this.equippedEmoteId
+    if (emoteId) this.equippedEmoteId = emoteById(emoteId).id
+    p.emoteCooldown = 1.8
+    if (targetId) {
+      const def = emoteById(targetId)
+      p.activeEmote = { def, age: 0 }
+      p.triggerEmote(def.duration)
+      this.epicVfx.spawnCuteBurst(
+        p.position.clone().add(new THREE.Vector3(0, 1.38, 0)),
+        def.shape,
+        def.colors,
+        20,
+        1.08,
+        () => ({ pos: p.position.clone().add(new THREE.Vector3(0, 0.88, 0)), yaw: p.kart.yaw }),
+      )
+      this.audio.play('hop', { rate: def.pitch })
+      this.hooks.toast('toast.emote', { text: `${def.icon} ${def.line}` })
+      this.hooks.coopRaceEvent?.('emote', { emoteId: def.id })
+      return true
+    }
+    const prof = emoteProfileFor(p.character.id)
+    const fallback = EMOTE_CATALOG[0]
+    p.activeEmote = { def: fallback, age: 0 }
+    p.triggerEmote(2.0)
+    this.epicVfx.spawnCuteBurst(
+      p.position.clone().add(new THREE.Vector3(0, 1.35, 0)),
+      prof.shape,
+      prof.preRaceColors,
+      18,
+      1.05,
+      () => ({ pos: p.position.clone().add(new THREE.Vector3(0, 0.85, 0)), yaw: p.kart.yaw }),
+    )
+    this.audio.play('hop', { rate: 1.45 })
+    this.hooks.toast('toast.emote', { text: `${prof.greeting}` })
+    this.hooks.coopRaceEvent?.('emote')
+    return true
+  }
+
+  /** Allows clicking the HUD power slot directly. */
+  triggerPlayerPower(): boolean {
+    if (!this.player || this.mode !== 'playing' || this.phase !== 'racing') return false
+    return this.usePower(this.player)
   }
 
   /** Each power has its own visual: burst, frost, smoke, gold sparkle, slam, sled spray, zoom flames or bounce. */
@@ -240,6 +802,48 @@ export class Game {
     return { name: power.name, color: power.color, ready }
   }
 
+  private skillsHud(p: Racer): HudState['skills'] {
+    return VFX_CATEGORIES.map((cat, slot) => {
+      const id = p.vfxLoadout[slot] ?? this.vfxLoadout[cat]
+      const def = vfxById(id)
+      const meta = VFX_CATEGORY_META[cat]
+      const bonus = skillBonusFor(def)
+      const maxCd = this.skillCooldownDuration(def.id)
+      const left = Math.max(0, p.vfxCooldowns[slot] ?? 0)
+      const ready = left <= 0 ? 1 : Math.max(0, Math.min(1, 1 - left / maxCd))
+      return {
+        slot,
+        key: String(slot + 1),
+        id: def.id,
+        name: def.name,
+        icon: def.icon,
+        color: def.color,
+        category: cat,
+        catShort: meta.short,
+        catLabel: meta.label,
+        bonusTag: bonus.tag,
+        ready,
+        cooldownLeft: left,
+      }
+    })
+  }
+
+  private ultimateHud(p: Racer): HudState['ultimate'] {
+    const slots = this.skillsHud(p)
+    const nextReady = slots.find((_, i) => slots[(p.vfxNextIndex + i) % slots.length].ready >= 1)
+    const target = nextReady
+      ? slots[(p.vfxNextIndex + slots.indexOf(nextReady)) % slots.length]
+      : slots.reduce((best, s) => (s.ready > best.ready ? s : best), slots[0])
+    return {
+      id: target.id,
+      name: target.name,
+      icon: target.icon,
+      color: target.color,
+      category: target.catLabel,
+      ready: target.ready,
+    }
+  }
+
   private spawn(playerChar: Character | null, kartId: KartProfileId = 'sports', customization?: KartCustomization): void {
     this.clearRace()
     this.items.setEnabled(modeUsesItems(this.raceMode))
@@ -251,22 +855,32 @@ export class Game {
       others = [...teammates.slice(0, 3), ...rivals.slice(0, 4)]
     }
     // Player starts 4th on the grid; AI skill decreases toward the back.
-    const order: (Character | null)[] = []
     const joyride = this.raceMode === 'practice'
-    const playerSlot = joyride ? 0 : 3
-    const racerCount = joyride ? 1 : CONFIG.race.racers
+    const isCoopVsOnly = this.raceMode === 'coop' && this.coopRoom?.subMode === 'vs-friends' && (this.coopRoom?.players.length ?? 0) >= 2
+    const remoteSlots = new Set<number>()
+    let localSlot = joyride ? 0 : 3
+    if (this.raceMode === 'coop' && this.coopRoom) {
+      const me = this.coopRoom.players.find(p => p.clientId === this.localCoopClientId)
+      localSlot = Math.min(7, me?.slot ?? 0)
+      for (const p of this.coopRoom.players) {
+        if (p.clientId !== this.localCoopClientId) remoteSlots.add(Math.min(7, p.slot))
+      }
+    }
+    const playerSlot = localSlot
+    const racerCount = joyride ? 1 : isCoopVsOnly ? 1 : CONFIG.race.racers
     let k = 0
-    for (let i = 0; i < racerCount; i += 1) order.push(playerChar && i === playerSlot ? playerChar : others[k++ % others.length])
-    order.forEach((c, i) => {
-      const ch = c ?? CAT_DOG_ROSTER[i % CAT_DOG_ROSTER.length]
-      const isPlayer = !!playerChar && i === playerSlot
+    for (let i = 0; i < racerCount; i += 1) {
+      if (!isCoopVsOnly && remoteSlots.has(i)) continue
+      const ch = playerChar && (isCoopVsOnly || i === playerSlot) ? playerChar : (others[k++ % others.length] ?? CAT_DOG_ROSTER[i % CAT_DOG_ROSTER.length])
+      const isPlayer = !!playerChar && (isCoopVsOnly || i === playerSlot)
       const aiIndex = isPlayer ? 0 : Math.min(SKILLS.length - 1, i > playerSlot ? i - 1 : i)
       const skillScale = DIFFICULTY_PROFILES[this.difficulty].skillScale
       const aiKart = KART_PROFILES[(i + 1) % KART_PROFILES.length].id
       const profile = isPlayer ? kartId : aiKart
       const paint = isPlayer ? customization : undefined
       const asset = driverFor(this.driverModels, ch)
-      const r = new Racer(i, ch, isPlayer, this.physics, this.track, this.track.gridSlot(i), Math.min(0.99, SKILLS[aiIndex] * skillScale), profile, paint, asset)
+      const slotIndex = isCoopVsOnly ? playerSlot : i
+      const r = new Racer(this.racers.length, ch, isPlayer, this.physics, this.track, this.track.gridSlot(slotIndex), Math.min(0.99, SKILLS[aiIndex] * skillScale), profile, paint, asset)
       this.scene.add(r.view.root, r.view.shadow, ...r.trails.map(t => t.mesh))
       if (isPlayer) {
         this.player = r
@@ -276,7 +890,41 @@ export class Game {
       }
       r.aiUseShortcut = Math.random() < CONFIG.ai.shortcutChance[Math.min(4, aiIndex)]
       this.racers.push(r)
-    })
+    }
+    // Exclusive 5-skill draft: player keeps their 5 picked universe skills (1 each from Marvel, DC,
+    // Movies, Series, Anime); every AI opponent drafts 5 OTHER skills strictly excluding player picks!
+    const playerDeck = VFX_CATEGORIES.map(cat => this.vfxLoadout[cat])
+    const aiRacers = this.racers.filter(r => !r.isPlayer)
+    const opponentDecks = draftOpponentLoadouts(this.vfxLoadout, aiRacers.length)
+    let aiDeckIdx = 0
+    for (const r of this.racers) {
+      r.vfxCooldowns = [0, 0, 0, 0, 0]
+      r.vfxCooldown = 0
+      r.vfxGlobalCooldown = 0
+      r.vfxNextIndex = 0
+      if (r.isPlayer) {
+        r.vfxLoadout = [...playerDeck]
+      } else {
+        const opp = opponentDecks[aiDeckIdx++]
+        r.vfxLoadout = VFX_CATEGORIES.map(cat => opp[cat])
+        r.aiVfxDelay = 4.5 + (aiDeckIdx * 1.4) + Math.random() * 3.5
+      }
+    }
+    this.rivalToastCooldown = 2.0
+    this.stuntScore = 0
+    this.stuntCombo = 0
+    this.stuntComboTimer = 0
+    this.stuntUniqueDone.clear()
+    // Spawn interpolated 3D karts for all remote friends currently in the Co-op room.
+    if (this.raceMode === 'coop' && this.coopRoom) {
+      const isTeammate = this.coopRoom.subMode === 'coop-team'
+      for (const p of this.coopRoom.players) {
+        if (p.clientId === this.localCoopClientId) continue
+        const rk = spawnRemoteFriendKart(p, this.track.gridSlot(Math.min(7, p.slot)), isTeammate)
+        this.scene.add(rk.view.root, rk.view.shadow)
+        this.remoteFriends.set(p.clientId, rk)
+      }
+    }
     this.ordered = [...this.racers]
     this.updateStandings()
   }
@@ -290,6 +938,7 @@ export class Game {
     this.raceTime = 0
     for (const r of this.racers) r.kart.boost(0.5 + Math.random())
     this.cam.mode = 'orbit'
+    this.cam.setOrbitAngle(Math.PI + 0.46)
     this.cam.snap()
     this.removeShowroom()
     this.removePodium()
@@ -311,13 +960,11 @@ export class Game {
     const character = characterById(id)
     const view = buildKart(character, kartId, customization)
     const asset = driverFor(this.driverModels, character)
-    const rider = asset ? makeAnimatedRider(character, asset) : undefined
-    if (rider) {
-      view.driver.visible = false
-      // Keep the showroom seat bounds based on the vehicle body, not the hidden fallback driver.
-      view.body.remove(view.driver)
-      seatRiderOnKart(rider, view.body)
-    }
+    const rider = (asset ? makeAnimatedRider(character, asset) : undefined) ?? makeChibiRider(character)
+    view.driver.visible = false
+    // Keep the showroom seat bounds based on the vehicle body, not the hidden fallback driver.
+    view.body.remove(view.driver)
+    seatRiderOnKart(rider, view.body, kartId)
     view.root.position.copy(this.showroomAt)
     view.root.traverse(o => ((o as THREE.Mesh).castShadow = true))
     view.root.updateMatrixWorld(true)
@@ -327,11 +974,22 @@ export class Game {
     this.showroomReach = Math.max(size.x, size.z)
     this.showroomHeight = size.y
     this.scene.add(view.root)
-    this.showroom = { view, id: key }
+    this.showroom = { view, rider, id: key, charId: character.id }
+    const prof = emoteProfileFor(character.id)
+    rider.triggerEmote('emote', 1.8)
+    this.epicVfx.spawnCuteBurst(
+      this.showroomAt.clone().add(new THREE.Vector3(0, 1.35, 0)),
+      prof.shape,
+      prof.preRaceColors,
+      16,
+      1.05,
+    )
     this.fx.confetti(this.showroomAt.clone().setY(this.showroomAt.y + 2.6), 10, 0.6)
   }
 
   private removeShowroom(): void {
+    this.showroomStunt = null
+    this.showroomEmote = null
     if (!this.showroom) return
     this.scene.remove(this.showroom.view.root)
     this.showroom = undefined
@@ -367,10 +1025,13 @@ export class Game {
     this.tutorial = tutorial
     this.tutorialStep = tutorial ? 'drive' : 'none'
     this.lastPlace = this.player!.place
+    this.preRaceFxTimer = 0.25
+    this.fireworkTimer = 0
+    for (const r of this.racers) r.preRacing = true
     this.cam.mode = 'flyby'
     this.cam.resetTime()
     this.cam.snap()
-    for (const l of this.scenery.startLights) (l.material as THREE.MeshBasicMaterial).color.set('#3a2440')
+    for (const l of this.scenery.startLights) (l.material as THREE.MeshBasicMaterial).color.set('#2b181b')
     this.music.stop()
     this.startLoops()
   }
@@ -405,6 +1066,7 @@ export class Game {
     this.renderer.applyQuality(q)
     this.scenery.setShadowMap(this.renderer.shadowMapSize)
     this.fx.setDensity(q === 'low' ? 0.4 : q === 'medium' ? 0.7 : 1)
+    this.environment?.setQuality(q)
   }
 
   private startLoops(): void {
@@ -471,9 +1133,48 @@ export class Game {
       }
     }
 
+    // Pre-race adorable per-character emotes & floating cute signature bursts on the starting grid!
+    if (this.mode === 'playing' && (this.phase === 'intro' || this.phase === 'countdown')) {
+      this.preRaceFxTimer -= dt
+      if (this.preRaceFxTimer <= 0) {
+        this.preRaceFxTimer = 0.85
+        for (const r of this.racers) {
+          if (r.isPlayer || Math.random() < 0.45) {
+            const prof = emoteProfileFor(r.character.id)
+            this.epicVfx.spawnCuteBurst(
+              r.position.clone().add(new THREE.Vector3(0, 1.4, 0)),
+              prof.shape,
+              prof.preRaceColors,
+              r.isPlayer ? 12 : 6,
+              r.isPlayer ? 0.95 : 0.72,
+            )
+          }
+        }
+      }
+      if (this.input.consume('emote')) this.triggerPlayerEmote()
+      let gridChord = this.input.consumeChordCommand()
+      while (gridChord) {
+        this.handleChordCommand(gridChord, 'grid')
+        gridChord = this.input.consumeChordCommand()
+      }
+    }
+
+    this.rivalToastCooldown = Math.max(0, this.rivalToastCooldown - dt)
+    if (this.stuntComboTimer > 0) {
+      this.stuntComboTimer = Math.max(0, this.stuntComboTimer - dt)
+      if (this.stuntComboTimer <= 0) this.stuntCombo = 0
+    }
     const obstacles = [...this.items.obstacles(), ...this.track.routeObstacles]
     for (const r of this.racers) {
+      r.preRacing = this.mode === 'playing' && (this.phase === 'intro' || this.phase === 'countdown')
       r.powerCooldown = Math.max(0, r.powerCooldown - dt)
+      r.stuntCooldown = Math.max(0, r.stuntCooldown - dt)
+      r.vfxGlobalCooldown = Math.max(0, r.vfxGlobalCooldown - dt)
+      for (let s = 0; s < r.vfxCooldowns.length; s += 1) {
+        if (r.vfxCooldowns[s] > 0) r.vfxCooldowns[s] = Math.max(0, r.vfxCooldowns[s] - dt)
+      }
+      r.vfxCooldown = r.vfxCooldowns.length ? Math.min(...r.vfxCooldowns) : 0
+      r.emoteCooldown = Math.max(0, r.emoteCooldown - dt)
       if (r.powerTrail > 0) {
         r.powerTrail -= dt
         if (Math.random() < dt * 22) {
@@ -508,16 +1209,52 @@ export class Game {
         this.cam.lookBack = this.input.held('lookBack')
         this.updateNitro(r, dt, (racing || joyriding) && this.input.held('nitro'))
         if (racing && this.input.consume('power')) this.usePower(r)
+        if (racing || joyriding) {
+          if (this.input.consume('skill1')) this.useSkillSlot(r, 0)
+          if (this.input.consume('skill2')) this.useSkillSlot(r, 1)
+          if (this.input.consume('skill3')) this.useSkillSlot(r, 2)
+          if (this.input.consume('skill4')) this.useSkillSlot(r, 3)
+          if (this.input.consume('skill5')) this.useSkillSlot(r, 4)
+          if (this.input.consume('ultimate')) this.triggerPlayerUltimate()
+          if (this.input.consume('stunt')) this.triggerPlayerStunt()
+          let raceChord = this.input.consumeChordCommand()
+          while (raceChord) {
+            this.handleChordCommand(raceChord, 'race')
+            raceChord = this.input.consumeChordCommand()
+          }
+        }
+        if (this.input.consume('emote')) this.triggerPlayerEmote()
         if (this.input.consume('item') && modeUsesItems(this.raceMode)) {
           const used = this.items.use(r, this.ordered)
-          if (used) r.reactAttack()
+          if (used) {
+            r.reactAttack()
+            this.hooks.coopRaceEvent?.('item')
+          }
           if (used && this.tutorial && this.tutorialStep === 'item') this.advanceTutorial('shortcut')
         }
         // Air trick: tap drift while airborne off a ramp.
         if (this.launched.has(r) && r.kart.airTime > 0.1 && this.input.consume('drift') && !this.trick.has(r)) this.startTrick(r)
       } else {
         this.driveAi(r, obstacles, dt)
-        if (racing && r.powerCooldown <= 0 && Math.random() < dt * 0.3) this.usePower(r)
+        if (racing && r.powerCooldown <= 0 && Math.random() < dt * 0.22) this.usePower(r)
+        if (racing && !r.finished && r.vfxLoadout.length === VFX_CATEGORIES.length) {
+          r.aiVfxDelay -= dt
+          if (r.aiVfxDelay <= 0 && r.vfxGlobalCooldown <= 0) {
+            const nearPlayer = !this.player || r.position.distanceToSquared(this.player.position) < 62 * 62
+            const readySlots: number[] = []
+            for (let s = 0; s < r.vfxLoadout.length; s += 1) {
+              if ((r.vfxCooldowns[s] ?? 0) <= 0) readySlots.push(s)
+            }
+            if (readySlots.length > 0 && (nearPlayer || Math.random() < 0.35)) {
+              const slot = readySlots[(r.vfxNextIndex + Math.floor(Math.random() * readySlots.length)) % readySlots.length]
+              this.useSkillSlot(r, slot)
+              r.vfxNextIndex = (slot + 1) % VFX_CATEGORIES.length
+              r.aiVfxDelay = 6.5 + Math.random() * 5.5
+            } else {
+              r.aiVfxDelay = 2.0 + Math.random() * 2.0
+            }
+          }
+        }
         const wantsNitro = racing && r.kart.grounded && r.nitroCharge > 0 && r.kart.speed > 11 && Math.random() < dt * 0.65
         this.updateNitro(r, dt, wantsNitro)
       }
@@ -662,6 +1399,7 @@ export class Game {
           this.hooks.toast('toast.startBoost')
           this.audio.play('boost')
           this.cam.punch(0.8)
+          this.epicVfx.trigger('hyper-warp', p.position.clone(), p.kart.yaw, () => ({ pos: p.position.clone(), yaw: p.kart.yaw }), 0.78)
         } else if (this.throttleSince > CONFIG.race.stallBefore) {
           p.kart.stunTime = 0.7
           this.hooks.toast('toast.stall')
@@ -752,8 +1490,11 @@ export class Game {
 
   private startTrick(r: Racer): void {
     this.trick.set(r, 0)
-    r.bounce(-0.8)
-    if (r.isPlayer) this.audio.play('hop', { rate: 1.4 })
+    const def = r.isPlayer
+      ? STUNT_CATALOG[(this.stuntCycleIndex++) % STUNT_CATALOG.length]
+      : STUNT_CATALOG[(r.id * 5 + Math.floor(this.time)) % STUNT_CATALOG.length]
+    if (r.isPlayer) this.equippedStuntId = def.id
+    this.performStunt(r, def, true)
   }
 
   private startRespawn(r: Racer): void {
@@ -789,6 +1530,9 @@ export class Game {
           break
         case 'boost':
           if (near) this.fx.ring(r.view.root.position, e.source === 'pad' ? '#b7ff70' : '#ffb34d', 14, 7, 0.45)
+          if (me && e.source === 'drift' && e.seconds >= 1.15) {
+            this.epicVfx.trigger('time-flux', r.position.clone(), r.kart.yaw, () => ({ pos: r.position.clone(), yaw: r.kart.yaw }), 0.65)
+          }
           if (me) {
             this.audio.play(e.source === 'pad' ? 'pad' : 'boost', { rate: e.source === 'drift' ? 0.8 + e.seconds * 0.3 : 1 })
             this.cam.punch(e.source === 'drift' ? 0.3 + e.seconds * 0.35 : 0.5)
@@ -894,6 +1638,12 @@ export class Game {
       this.hooks.banner('final')
       this.audio.play('finalLap')
       this.music.tempoScale = 1.08
+      // Final-lap stadium sky fireworks celebration!
+      const colors = ['#ffd84d', '#ff5fa2', '#42f2d8']
+      for (let i = 0; i < 3; i += 1) {
+        const fwPos = r.position.clone().addScaledVector(r.kart.forward, 24 + i * 8).add(new THREE.Vector3((i - 1) * 10, 14 + (i % 2) * 4, 0))
+        this.epicVfx.spawnFirework(fwPos, colors[i], '#ffffff')
+      }
     } else {
       this.hooks.banner('lap', { lap, laps: CONFIG.race.laps })
       this.audio.play('lap')
@@ -908,21 +1658,53 @@ export class Game {
     this.hooks.banner('finish', { place: p.finishPlace })
     this.audio.play(p.finishPlace <= 3 ? 'finish' : 'lose')
     this.music.stop()
-    this.fx.confetti(p.position.clone().setY(p.position.y + 2), 60, 1.4)
+    this.fx.confetti(p.position.clone().setY(p.position.y + 2), 70, 1.5)
+    // Lavish per-character cute victory effect + signature 30-VFX burst + fireworks!
+    const prof = emoteProfileFor(p.character.id)
+    this.epicVfx.spawnCuteBurst(p.position.clone().add(new THREE.Vector3(0, 1.8, 0)), prof.shape, prof.victoryColors, 32, 1.4)
+    const victoryVfx = p.vfxLoadout[Math.floor(Math.random() * Math.max(1, p.vfxLoadout.length))] ?? this.activeVfxIdFor(p.character.id)
+    this.epicVfx.trigger(victoryVfx, p.position.clone(), p.kart.yaw, undefined, 1.25)
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i / 4) * Math.PI * 2
+      this.epicVfx.spawnFirework(
+        p.position.clone().add(new THREE.Vector3(Math.cos(a) * 14, 15 + (i % 2) * 4, Math.sin(a) * 14)),
+        prof.victoryColors[i % prof.victoryColors.length],
+        '#ffffff',
+      )
+    }
+    this.hooks.coopRaceEvent?.('finish', { time: p.progress.finishTime || this.raceTime })
     this.resultTimer = CONFIG.race.resultsDelay
     this.hooks.hint('none')
     this.tutorial = false
-    // Freeze results at the moment the player crosses; estimate the rest.
+    // Freeze results at the moment the player crosses; include remote Co-op friends too.
     const rows: ResultRow[] = this.racers.map(r => {
       const remaining = CONFIG.race.laps * this.track.length - r.progress.u
       const time = r.finished ? r.progress.finishTime : r.eliminated ? this.raceTime + 400 + r.id : estimateFinish(this.raceTime, remaining, Math.max(16, r.kart.spec.maxSpeed * 0.82))
       const laps = r.progress.lapTimes
       return { place: 0, character: r.character.id, time, bestLap: laps.length ? Math.min(...laps) : 0, me: r.isPlayer, estimated: !r.finished && !r.eliminated }
     })
+    for (const rk of this.remoteFriends.values()) {
+      const remaining = Math.max(0, CONFIG.race.laps * this.track.length - rk.progressU)
+      const time = rk.finished && rk.finishTime > 0 ? rk.finishTime : estimateFinish(this.raceTime, remaining, Math.max(18, Math.abs(rk.speed) || 22))
+      rows.push({ place: 0, character: rk.characterId, time, bestLap: 0, me: false, estimated: !rk.finished, label: rk.name, isFriend: true })
+    }
     rows.sort((a, b) => a.time - b.time)
     rows.forEach((row, i) => (row.place = i + 1))
     const mine = rows.find(r => r.me)!
-    this.finishedResult = { rows, place: mine.place, time: mine.time, bestLap: mine.bestLap, character: p.character.id, mode: this.raceMode, trackId: this.track.trackId }
+    let coopSummary: RaceResult['coopSummary']
+    if (this.raceMode === 'coop' && this.coopRoom) {
+      const pts = (place: number) => Math.max(1, rows.length + 1 - place)
+      const squadScore = rows.filter(r => r.me || r.isFriend).reduce((s, r) => s + pts(r.place), 0)
+      const rivalScore = rows.filter(r => !r.me && !r.isFriend).reduce((s, r) => s + pts(r.place), 0)
+      coopSummary = {
+        code: this.coopRoom.code,
+        subMode: this.coopRoom.subMode,
+        squadScore,
+        rivalScore,
+        won: this.coopRoom.subMode === 'coop-team' ? squadScore >= rivalScore : mine.place === 1,
+      }
+    }
+    this.finishedResult = { rows, place: mine.place, time: mine.time, bestLap: mine.bestLap, character: p.character.id, mode: this.raceMode, trackId: this.track.trackId, coopSummary }
     this.podiumStart = this.time
     this.buildPodium(rows)
   }
@@ -947,40 +1729,65 @@ export class Game {
     }
     rows.slice(0, 3).forEach((row, index) => {
       const place = index + 1
+      const ch = characterById(row.character)
       const racer = this.racers.find(candidate => candidate.character.id === row.character)
-      if (!racer) return
       const step = steps[place]
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, step.height, 2.1), new THREE.MeshStandardMaterial({ color: step.colour, roughness: 0.7, flatShading: true }))
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, step.height, 2.1), new THREE.MeshPhysicalMaterial({ color: step.colour, roughness: 0.35, metalness: 0.45, clearcoat: 0.5 }))
       base.position.set(step.x, step.height / 2, 0)
       base.castShadow = true
       base.receiveShadow = true
       group.add(base)
-      const chibi = buildChibiRacer(racer.character)
-      chibi.baseY = step.height
-      chibi.root.position.set(step.x, step.height, 0)
-      chibi.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
-      group.add(chibi.root)
-      const kart = buildKart(racer.character, racer.kartId)
+      const animated = makeChibiRider(ch)
+      animated.drive.stop()
+      animated.victory.reset().play()
+      animated.triggerEmote(place === 1 ? 'mvp' : 'victory', 999)
+      animated.root.scale.setScalar(1.26)
+      animated.root.position.set(step.x, step.height, 0)
+      animated.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+      group.add(animated.root)
+      const kart = buildKart(ch, racer?.kartId ?? 'sports')
       kart.root.position.set(step.x, 0, 3.2)
       kart.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
       group.add(kart.root)
-      this.podiumActors.push({ chibi, place })
+      this.podiumActors.push({ rider: animated, place, charId: ch.id })
     })
     this.scene.add(group)
     this.podium = group
   }
 
-  /** Podium replay: place 1 does the MVP dance with confetti, places 2 and 3 cheer. */
+  /** Podium replay: every winner dances with unique adorable cute effects + fireworks! */
   private updatePodium(dt: number): void {
     if (this.phase !== 'done' || this.podiumActors.length === 0) return
     const t = this.time - this.podiumStart
     for (const actor of this.podiumActors) {
       const winner = actor.place === 1
-      animateChibi(actor.chibi, t, winner ? 'mvp' : 'cheer')
-      if (winner && Math.random() < dt * 3) {
-        const at = actor.chibi.root.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 3, 0))
-        this.fx.confetti(at, 8, 0.6)
+      if (actor.rider) {
+        actor.rider.mixer.timeScale = winner ? 1.55 : 1.0
+        actor.rider.mixer.update(dt)
+        actor.rider.updateVisual(this.time + actor.place * 0.7, dt, {
+          stateOverride: winner ? 'mvp' : 'victory',
+        })
+      } else if (actor.chibi) {
+        animateChibi(actor.chibi, t, winner ? 'mvp' : 'cheer')
       }
+      const targetRoot = actor.rider?.root ?? actor.chibi?.root
+      if (targetRoot && Math.random() < dt * (winner ? 2.6 : 0.9)) {
+        const at = targetRoot.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.8, 0))
+        const prof = emoteProfileFor(actor.charId)
+        this.epicVfx.spawnCuteBurst(at, prof.shape, prof.victoryColors, winner ? 12 : 6, winner ? 1.05 : 0.75)
+        if (winner) this.fx.confetti(at.clone().add(new THREE.Vector3(0, 1.2, 0)), 8, 0.6)
+      }
+    }
+    this.fireworkTimer -= dt
+    if (this.podium && this.fireworkTimer <= 0) {
+      this.fireworkTimer = 1.6
+      const winProf = emoteProfileFor(this.podiumActors[0]?.charId ?? 'tiger')
+      const a = Math.random() * Math.PI * 2
+      this.epicVfx.spawnFirework(
+        this.podium.position.clone().add(new THREE.Vector3(Math.cos(a) * 14, 13 + Math.random() * 6, Math.sin(a) * 14)),
+        winProf.victoryColors[Math.floor(Math.random() * winProf.victoryColors.length)],
+        '#ffffff',
+      )
     }
   }
 
@@ -1056,11 +1863,15 @@ export class Game {
       const blink = r.respawnTime > 0 && Math.floor(this.time * 16) % 2 === 0
       r.view.root.visible = !blink
       const trick = this.trick.get(r)
-      if (trick !== undefined) r.view.body.rotation.z += easeTrick(trick) * Math.PI * 2 * (r.id % 2 ? 1 : -1)
+      if (trick !== undefined && !r.activeStunt) r.view.body.rotation.z += easeTrick(trick) * Math.PI * 2 * (r.id % 2 ? 1 : -1)
     }
     this.items.animate(dt, this.time)
     this.track.updateVisuals(this.time)
-    this.fx.update(this.mode === 'paused' ? 0 : dt)
+    const activeDt = this.mode === 'paused' ? 0 : dt
+    this.fx.update(activeDt)
+    this.epicVfx.update(activeDt)
+    const isPreRace = this.mode === 'playing' && (this.phase === 'intro' || this.phase === 'countdown')
+    for (const rk of this.remoteFriends.values()) updateRemoteFriendKart(rk, activeDt, this.time, isPreRace)
 
     // Crowd: cheers harder during the race and goes wild once the finish is in.
     this.updatePodium(dt)
@@ -1076,23 +1887,77 @@ export class Game {
       this.cam.camera.updateProjectionMatrix()
     } else if (this.mode === 'select') {
       if (this.showroom) {
-        this.showroom.view.root.rotation.y = this.time * 0.6
+        let showroomChord = this.input.consumeChordCommand()
+        while (showroomChord) {
+          this.handleChordCommand(showroomChord, 'showroom')
+          showroomChord = this.input.consumeChordCommand()
+        }
+        this.showroom.view.root.rotation.y = this.time * 0.45
         this.showroom.view.head.rotation.y = Math.sin(this.time * 1.3) * 0.4
+        if (this.showroomStunt) {
+          this.showroomStunt.age += dt
+          const st = this.showroomStunt.age / Math.max(0.2, this.showroomStunt.def.duration)
+          if (st >= 1) {
+            this.showroom.view.body.position.y = this.showroomStunt.baseBodyY
+            this.showroom.view.body.rotation.set(0, 0, 0)
+            this.showroom.view.body.scale.set(1, 1, 1)
+            if (this.showroom.rider) {
+              this.showroom.rider.root.position.y = this.showroomStunt.baseRiderY
+              this.showroom.rider.root.rotation.set(0, 0, 0)
+            }
+            this.showroomStunt = null
+          } else {
+            const pose = evaluateStuntPose(this.showroomStunt.def, st)
+            this.showroom.view.body.position.y = this.showroomStunt.baseBodyY + pose.dy * 0.85
+            this.showroom.view.body.rotation.set(pose.rx, pose.ry, pose.rz)
+            this.showroom.view.body.scale.set(pose.scaleX, pose.scaleY, pose.scaleX)
+            if (this.showroom.rider) {
+              this.showroom.rider.root.position.y = this.showroomStunt.baseRiderY + pose.riderJump
+              this.showroom.rider.root.rotation.y = pose.riderSpin
+            }
+          }
+        }
+        if (this.showroomEmote && !this.showroomStunt) {
+          this.showroomEmote.age += dt
+          const et = this.showroomEmote.age / Math.max(0.4, this.showroomEmote.def.duration)
+          if (et >= 1) {
+            if (this.showroom.rider) {
+              this.showroom.rider.root.position.y = this.showroomEmote.baseRiderY
+              this.showroom.rider.root.rotation.set(0, 0, 0)
+            }
+            this.showroomEmote = null
+          } else if (this.showroom.rider) {
+            const env = Math.sin(et * Math.PI)
+            const m = this.showroomEmote.def.motion
+            this.showroom.rider.root.position.y = this.showroomEmote.baseRiderY + (m === 'hop' || m === 'bounce' ? Math.abs(Math.sin(et * Math.PI * 4)) * 0.22 * env : 0.08 * env)
+            this.showroom.rider.root.rotation.set(
+              m === 'bow' ? Math.sin(et * Math.PI * 2) * 0.36 * env : 0,
+              m === 'twirl' ? et * Math.PI * 2 : 0,
+              m === 'wiggle' || m === 'tilt' ? Math.sin(et * Math.PI * 6) * 0.25 * env : 0,
+            )
+          }
+        }
+        this.showroom.rider?.mixer.update(dt)
+        this.showroom.rider?.updateVisual(this.time, dt, {
+          stateOverride: this.showroom.rider.cute?.emoteTimer ? undefined : 'idle',
+        })
+        updateKartSpecialFx(this.showroom.view, this.time, 0.55, true, false)
       }
       const c = this.showroomAt.clone()
       const smp = this.track.main.at(this.track.length - 60)
       const side = smp.right.clone().multiplyScalar(-1)
       const reach = Math.max(3, this.showroomReach)
       const bodyH = Math.max(1.2, this.showroomHeight)
-      const dist = Math.max(8.4, reach * 1.9 + 2.4)
-      const camTarget = c.clone().add(new THREE.Vector3(0, Math.min(2.4, 0.9 + bodyH * 0.5), 0)).addScaledVector(smp.tan, -1.9)
-      const desired = c.clone().addScaledVector(side, -dist).addScaledVector(smp.tan, -1.8).add(new THREE.Vector3(0, Math.max(3.0, bodyH * 1.5 + 1.2), 0))
+      const dist = Math.max(6.8, reach * 1.55 + 1.8)
+      // Frame the rotating kart cleanly in the lower-right open stage away from UI panels.
+      const camTarget = c.clone().add(new THREE.Vector3(0, Math.min(2.1, 0.8 + bodyH * 0.45), 0)).addScaledVector(smp.tan, -1.6)
+      const desired = c.clone().addScaledVector(side, -dist).addScaledVector(smp.tan, -1.5).add(new THREE.Vector3(0, Math.max(2.3, bodyH * 1.2 + 0.9), 0))
       if (this.selectSnap) {
         this.selectSnap = false
-        this.cam.camera.position.copy(desired).addScaledVector(side, -3).add(new THREE.Vector3(0, 1.5, 0))
-        this.cam.camera.fov = 48
+        this.cam.camera.position.copy(desired)
+        this.cam.camera.fov = 40
       }
-      this.cam.camera.position.lerp(desired, 1 - Math.exp(-4 * dt))
+      this.cam.camera.position.lerp(desired, 1 - Math.exp(-6 * dt))
       this.cam.camera.lookAt(camTarget)
       this.cam.camera.fov += (40 - this.cam.camera.fov) * (1 - Math.exp(-4 * dt))
       this.cam.camera.updateProjectionMatrix()
@@ -1107,6 +1972,8 @@ export class Game {
     }
     const focus = this.phase === 'done' && this.podium ? this.podium.position : this.mode === 'select' ? this.showroomAt : (focusRacer?.position ?? this.track.main.at(0).pos)
     this.scenery.update(this.time, dt, focus)
+    const activeRace = this.mode === 'playing' && this.phase === 'racing'
+    this.environment.update(this.mode === 'paused' ? 0 : dt, this.time, focus, this.racers, activeRace)
     if (this.mode !== 'paused') this.fx.updateAmbient(dt, this.cam.camera.position)
     this.updateAudio()
     this.renderer.render(this.scene, this.cam.camera)
@@ -1144,10 +2011,38 @@ export class Game {
   hud(): HudState {
     const p = this.player!
     const k = p.kart
+    const prof = emoteProfileFor(p.character.id)
+    const mapDots: HudState['map'] = this.racers.map(r => ({ x: r.position.x, z: r.position.z, color: r.character.ui, me: r.isPlayer, place: r.place }))
+    for (const rk of this.remoteFriends.values()) {
+      if (!rk.connected) continue
+      mapDots.push({ x: rk.pos.x, z: rk.pos.z, color: '#42f2d8', me: false, friend: true, place: rk.place })
+    }
+    const allTotal = this.racers.length + [...this.remoteFriends.values()].filter(rk => rk.connected).length
+    let coopScore: HudState['coopScore']
+    if (this.raceMode === 'coop' && this.coopRoom) {
+      const combined = [
+        ...this.racers.map(r => ({ u: r.progress.u, squad: r.isPlayer })),
+        ...[...this.remoteFriends.values()].filter(rk => rk.connected).map(rk => ({ u: rk.progressU, squad: true })),
+      ].sort((a, b) => b.u - a.u)
+      let squad = 0
+      let rivals = 0
+      combined.forEach((entry, idx) => {
+        const pts = Math.max(1, combined.length - idx)
+        if (entry.squad) squad += pts
+        else rivals += pts
+      })
+      coopScore = {
+        squad,
+        rivals,
+        code: this.coopRoom.code,
+        friends: this.coopRoom.players.filter(pl => pl.connected).length,
+        subMode: this.coopRoom.subMode,
+      }
+    }
     return {
       phase: this.phase,
       place: p.finished ? p.finishPlace : p.place,
-      total: this.racers.length,
+      total: allTotal,
       lap: currentLap(p.progress),
       laps: CONFIG.race.laps,
       time: p.finished ? p.progress.finishTime : this.raceTime,
@@ -1155,6 +2050,38 @@ export class Game {
       item: p.item,
       itemsEnabled: modeUsesItems(this.raceMode),
       power: this.powerHud(p),
+      ultimate: this.ultimateHud(p),
+      skills: this.skillsHud(p),
+      stunt: (() => {
+        const nextDef = this.stuntAutoCycle
+          ? STUNT_CATALOG[this.stuntCycleIndex % STUNT_CATALOG.length]
+          : stuntById(this.equippedStuntId)
+        const maxCd = Math.max(1.15, nextDef.duration + 0.55)
+        return {
+          id: nextDef.id,
+          num: nextDef.num,
+          name: nextDef.name,
+          icon: nextDef.icon,
+          color: nextDef.color,
+          ready: p.stuntCooldown <= 0 ? 1 : Math.max(0, Math.min(1, 1 - p.stuntCooldown / maxCd)),
+          points: this.stuntScore,
+          combo: this.stuntCombo,
+          uniqueDone: this.stuntUniqueDone.size,
+          autoCycle: this.stuntAutoCycle,
+          keyHint: stuntKeyHint(nextDef),
+          activeName: p.activeStunt ? `${p.activeStunt.def.icon} ${p.activeStunt.def.name}` : undefined,
+        }
+      })(),
+      emote: (() => {
+        const chosen = this.equippedEmoteId ? emoteById(this.equippedEmoteId) : null
+        return {
+          id: chosen?.id ?? '',
+          icon: chosen?.icon ?? '💖',
+          name: chosen?.name ?? prof.emoteName,
+          ready: p.emoteCooldown <= 0 ? 1 : Math.max(0, 1 - p.emoteCooldown / 1.8),
+        }
+      })(),
+      activeChord: this.input.activeChord,
       nitro: p.nitroCharge / 100,
       rolling: p.roulette > 0,
       shield: p.shieldTime,
@@ -1165,9 +2092,10 @@ export class Game {
       boost: k.boostTime > 0,
       wrongWay: p.wrongWay > 0,
       beeWarning: p.incomingBee > 0,
-      map: this.racers.map(r => ({ x: r.position.x, z: r.position.z, color: r.character.ui, me: r.isPlayer, place: r.place })),
+      map: mapDots,
       finished: p.finished,
       countdown: this.phase === 'countdown' ? Math.max(0, CONFIG.race.countdown + 0.6 - this.phaseTime) : 0,
+      ...(coopScore ? { coopScore } : {}),
       ...(this.raceMode === 'cat-vs-dog' ? { teamScore: {
         cats: this.racers.filter(r => r.character.group === 'cat').reduce((score, r) => score + Math.max(0, 8 - r.place), 0),
         dogs: this.racers.filter(r => r.character.group === 'dog').reduce((score, r) => score + Math.max(0, 8 - r.place), 0),

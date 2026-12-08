@@ -42,7 +42,7 @@ export const MEGA_MODELS = [
 
 /** Racing kit props lining the circuit (`public/models/racing/<name>.glb`, CC0). */
 export const RACING_MODELS = [
-  'pylon', 'flagCheckers', 'flagCheckersSmall', 'flagGreen', 'flagRed', 'flagTankco',
+  'pylon', 'flagCheckers', 'flagCheckersSmall', 'flagGreen', 'flagRed',
   'lightPostLarge', 'lightPostModern', 'lightPost_exclusive', 'lightRed', 'lightRedDouble',
   'billboard', 'billboardLow', 'billboardLower', 'billboardDouble_exclusive',
   'bannerTowerRed', 'bannerTowerGreen',
@@ -53,6 +53,7 @@ export const RACING_MODELS = [
   'pitsGarage', 'pitsGarageClosed', 'pitsGarageCorner', 'pitsOffice', 'pitsOfficeCorner', 'pitsOfficeRoof',
   'overhead', 'overheadLights', 'overheadRound', 'overheadRoundColored',
   'radarEquipment', 'camera_exclusive',
+  'sedan', 'sedan-premium', 'raceCarRed', 'raceCarWhite', 'raceCarOrange', 'raceCarGreen',
   'treeLarge', 'treeSmall', 'grass',
 ] as const
 
@@ -155,10 +156,123 @@ function windMaterial(source: THREE.Material): THREE.Material {
 }
 
 export type KitPart = { geometry: THREE.BufferGeometry; material: THREE.Material | THREE.Material[] }
-export type PreparedKit = { parts: KitPart[] }
+export type PreparedKit = { parts: KitPart[]; size: { x: number; y: number; z: number } }
+
+type SignVariant = { title: string; subtitle: string; accent: string; accent2: string }
+const SIGN_VARIANTS: Record<string, SignVariant> = {
+  garage: { title: 'CAT VS DOG', subtitle: 'GRAND PRIX PADDOCK', accent: '#dc2626', accent2: '#f59e0b' },
+  billboard: { title: 'APEX CIRCUIT', subtitle: 'WORLD CHAMPIONSHIP', accent: '#e11d48', accent2: '#38bdf8' },
+  billboardDouble: { title: 'PAWS & CLAWS', subtitle: 'GRAND PRIX SERIES', accent: '#f59e0b', accent2: '#a855f7' },
+  billboardLow: { title: 'TURBO SECTOR', subtitle: 'FIA CIRCUIT SPEC', accent: '#0ea5e9', accent2: '#f97316' },
+}
+const signTextureCache = new Map<string, THREE.CanvasTexture>()
+
+/**
+ * Generates crisp original 2:1 motorsport signage matching the glTF banner UV layout
+ * (`flipY = false`) so third-party placeholder sponsor logos from the CC0 racing kit are removed.
+ */
+function circuitSignTexture(key: keyof typeof SIGN_VARIANTS): THREE.CanvasTexture | undefined {
+  if (typeof document === 'undefined') return undefined
+  const cached = signTextureCache.get(key)
+  if (cached) return cached
+  const spec = SIGN_VARIANTS[key] ?? SIGN_VARIANTS.garage
+  const w = 1024
+  const h = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+
+  // Brushed dark carbon-slate motorsport backdrop
+  const bg = ctx.createLinearGradient(0, 0, w, h)
+  bg.addColorStop(0, '#11161f')
+  bg.addColorStop(0.5, '#1b2230')
+  bg.addColorStop(1, '#0e131b')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, w, h)
+
+  // Subtle horizontal brushed-metal micro-grain
+  ctx.fillStyle = 'rgba(255,255,255,0.025)'
+  for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1)
+
+  // Diagonal racing stripes on left and right margins
+  ctx.save()
+  ctx.fillStyle = spec.accent
+  ctx.beginPath()
+  ctx.moveTo(0, 0); ctx.lineTo(132, 0); ctx.lineTo(72, h); ctx.lineTo(0, h)
+  ctx.closePath(); ctx.fill()
+  ctx.fillStyle = spec.accent2
+  ctx.beginPath()
+  ctx.moveTo(148, 0); ctx.lineTo(182, 0); ctx.lineTo(122, h); ctx.lineTo(88, h)
+  ctx.closePath(); ctx.fill()
+
+  ctx.fillStyle = spec.accent
+  ctx.beginPath()
+  ctx.moveTo(w, 0); ctx.lineTo(w - 76, 0); ctx.lineTo(w - 136, h); ctx.lineTo(w, h)
+  ctx.closePath(); ctx.fill()
+  ctx.restore()
+
+  // Top & bottom subtle metallic trim + mini checkered corner strips
+  ctx.fillStyle = '#e5e7eb'
+  ctx.fillRect(0, 0, w, 18)
+  ctx.fillRect(0, h - 18, w, 18)
+  ctx.fillStyle = '#111827'
+  for (let i = 0; i < 32; i += 2) {
+    ctx.fillRect(i * 32, 0, 32, 18)
+    ctx.fillRect((i + 1) * 32, h - 18, 32, 18)
+  }
+
+  // Fine inset border line
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)'
+  ctx.lineWidth = 3
+  ctx.strokeRect(24, 34, w - 48, h - 68)
+
+  // Crisp centered headline & subtitle
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'
+  ctx.shadowBlur = 14
+  ctx.shadowOffsetY = 4
+  ctx.fillStyle = '#f8fafc'
+  ctx.font = '900 108px Sora, system-ui, -apple-system, sans-serif'
+  ctx.fillText(spec.title, w * 0.52, h * 0.44)
+
+  ctx.shadowBlur = 0
+  ctx.shadowOffsetY = 0
+  ctx.fillStyle = spec.accent2
+  ctx.fillRect(w * 0.52 - 190, h * 0.62, 380, 5)
+
+  ctx.fillStyle = '#cbd5e1'
+  ctx.font = '700 36px Figtree, system-ui, -apple-system, sans-serif'
+  ctx.fillText(spec.subtitle, w * 0.52, h * 0.74)
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.flipY = false
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
+  tex.needsUpdate = true
+  signTextureCache.set(key, tex)
+  return tex
+}
+
+function signKeyForModel(modelName?: string): keyof typeof SIGN_VARIANTS {
+  if (!modelName) return 'garage'
+  if (/pits/i.test(modelName)) return 'garage'
+  if (/double/i.test(modelName)) return 'billboardDouble'
+  if (/low/i.test(modelName)) return 'billboardLow'
+  return 'billboard'
+}
+
+/** Boost texture filtering anisotropy so grazing-angle kit textures stay sharp. */
+function sharpenMaps(mat: THREE.MeshStandardMaterial): void {
+  for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap]) {
+    if (map) map.anisotropy = Math.max(map.anisotropy || 1, 8)
+  }
+}
 
 /** Bake a loaded GLB into unit-size, origin-centred parts. Safe to call once per model. */
-export function prepareKit(root: THREE.Object3D): PreparedKit {
+export function prepareKit(root: THREE.Object3D, modelName?: string): PreparedKit {
   root.updateMatrixWorld(true)
   const bounds = new THREE.Box3().setFromObject(root)
   const size = bounds.getSize(new THREE.Vector3())
@@ -170,6 +284,7 @@ export function prepareKit(root: THREE.Object3D): PreparedKit {
     .makeScale(s, s, s)
     .multiply(new THREE.Matrix4().makeTranslation(-centre.x, -bounds.min.y, -centre.z))
   const inverseRoot = new THREE.Matrix4().copy(root.matrixWorld).invert()
+  const isPaddockCar = !!modelName && /^(sedan|raceCar)/i.test(modelName)
   const parts: KitPart[] = []
   root.traverse(object => {
     const mesh = object as THREE.Mesh
@@ -178,21 +293,92 @@ export function prepareKit(root: THREE.Object3D): PreparedKit {
     const geometry = mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(normalise, local))
     const realisticMaterial = (source: THREE.Material): THREE.Material => {
       if (!(source instanceof THREE.MeshStandardMaterial)) return source
+      const matName = source.name || ''
+      const mapName = source.map?.name || ''
+      const label = `${matName} ${mapName} ${mesh.name || ''}`.toLowerCase()
+
+      // Strip third-party "tankco" placeholder branding embedded in the CC0 racing kit GLBs.
+      if (/tankco/i.test(label) || /tankco/i.test(modelName ?? '')) {
+        const replacement = circuitSignTexture(signKeyForModel(modelName))
+        return new THREE.MeshStandardMaterial({
+          name: 'circuit-signage',
+          color: '#ffffff',
+          map: replacement ?? null,
+          roughness: 0.34,
+          metalness: 0.18,
+          envMapIntensity: 1.05,
+        })
+      }
+
+      // Architectural & vehicle glass → reflective clearcoat glazing
+      if (/\b(glass|window|windshield)\b/.test(label)) {
+        const glass = new THREE.MeshPhysicalMaterial({
+          name: source.name,
+          color: source.color ? source.color.clone().lerp(new THREE.Color('#203448'), 0.45) : new THREE.Color('#2c445c'),
+          roughness: 0.08,
+          metalness: 0.14,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.04,
+          envMapIntensity: 1.55,
+          transparent: source.transparent,
+          opacity: source.transparent ? source.opacity : 1,
+        })
+        return glass
+      }
+
+      // Paddock showcase cars → automotive clearcoat paint
+      if (isPaddockCar && !/(tire|tyre|wheel|rubber|dark|black|chrome|metal|light|lamp)/.test(label)) {
+        const carMat = new THREE.MeshPhysicalMaterial({
+          name: source.name,
+          color: source.color ? source.color.clone() : new THREE.Color('#ffffff'),
+          map: source.map ?? null,
+          normalMap: source.normalMap ?? null,
+          roughness: 0.24,
+          metalness: 0.32,
+          clearcoat: 0.96,
+          clearcoatRoughness: 0.05,
+          envMapIntensity: 1.4,
+        })
+        sharpenMaps(carMat)
+        return carMat
+      }
+
       const material = source.clone()
       material.flatShading = false
-      material.roughness = Math.max(material.roughness, 0.58)
-      material.envMapIntensity = Math.max(material.envMapIntensity, 0.8)
+      sharpenMaps(material)
+
+      if (/(tire|tyre|rubber)/.test(label)) {
+        material.roughness = 0.9
+        material.metalness = 0.03
+        material.envMapIntensity = 0.6
+      } else if (/(metal|iron|steel|chrome|silver|alu|rail|pole|camera|radar|lightpost)/.test(label)) {
+        material.metalness = Math.max(material.metalness, 0.72)
+        material.roughness = Math.min(Math.max(material.roughness, 0.24), 0.38)
+        material.envMapIntensity = 1.3
+      } else if (/(leaf|leaves|foliage|grass|bush|fern|moss|flower|clover|petal)/.test(label)) {
+        material.roughness = Math.max(material.roughness, 0.8)
+        material.metalness = 0
+        material.envMapIntensity = 0.62
+      } else if (/(concrete|asphalt|road|stone|rock|bark|wood|trunk|brick|wall|dirt|sand)/.test(label)) {
+        material.roughness = Math.max(material.roughness, 0.86)
+        material.metalness = Math.min(material.metalness, 0.04)
+        material.envMapIntensity = 0.68
+      } else {
+        material.roughness = Math.max(material.roughness, 0.56)
+        material.envMapIntensity = Math.max(material.envMapIntensity, 0.9)
+      }
       return material
     }
     const material = Array.isArray(mesh.material) ? mesh.material.map(realisticMaterial) : realisticMaterial(mesh.material)
     parts.push({ geometry, material })
   })
-  return { parts }
+  return { parts, size: { x: size.x * s, y: size.y * s, z: size.z * s } }
 }
 
 /** One kit drawn `count` times. Call `set` for every instance, then `commit` once. */
 export class KitInstances {
   readonly meshes: THREE.InstancedMesh[]
+  private colored = false
 
   constructor(scene: THREE.Scene, kit: PreparedKit, count: number, opts: { castShadow?: boolean; frustumCulled?: boolean; wind?: boolean } = {}) {
     const n = Math.max(1, count)
@@ -216,7 +402,15 @@ export class KitInstances {
     for (const mesh of this.meshes) mesh.setMatrixAt(index, matrix)
   }
 
+  setColor(index: number, color: THREE.Color): void {
+    this.colored = true
+    for (const mesh of this.meshes) mesh.setColorAt(index, color)
+  }
+
   commit(): void {
-    for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true
+    for (const mesh of this.meshes) {
+      mesh.instanceMatrix.needsUpdate = true
+      if (this.colored && mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    }
   }
 }

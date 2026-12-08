@@ -6,16 +6,54 @@
  * Gamepad: RT throttle, LT brake, left stick steer, RB/LB drift, X item, Y nitro.
  * Touch: on-screen stick + buttons call `setTouchSteer()` / `setTouchButton()`.
  */
-export type Action = 'accelerate' | 'brake' | 'drift' | 'nitro' | 'item' | 'power' | 'pause' | 'confirm' | 'back' | 'lookBack'
+export type Action =
+  | 'accelerate' | 'brake' | 'drift' | 'nitro' | 'item' | 'power' | 'ultimate'
+  | 'skill1' | 'skill2' | 'skill3' | 'skill4' | 'skill5'
+  | 'stunt' | 'emote' | 'pause' | 'confirm' | 'back' | 'lookBack'
 export type InputMethod = 'keyboard' | 'gamepad' | 'touch'
+export type ChordKind = 'flips' | 'rolls' | 'spins' | 'wheelies' | 'extreme' | 'emotes'
+/** `slot` is 0..5 for stunts, 0..9 for emotes, or -1 for a quick tap of the modifier key alone. */
+export type ChordCommand = { chord: ChordKind; slot: number }
+
+const CHORD_MOD_CODES: Record<string, ChordKind> = {
+  KeyT: 'flips',
+  KeyY: 'rolls',
+  KeyU: 'spins',
+  KeyB: 'wheelies',
+  KeyV: 'extreme',
+  KeyX: 'emotes',
+}
+
+const DIGIT_SLOT: Record<string, number> = {
+  Digit1: 0, Numpad1: 0,
+  Digit2: 1, Numpad2: 1,
+  Digit3: 2, Numpad3: 2,
+  Digit4: 3, Numpad4: 3,
+  Digit5: 4, Numpad5: 4,
+  Digit6: 5, Numpad6: 5,
+  Digit7: 6, Numpad7: 6,
+  Digit8: 7, Numpad8: 7,
+  Digit9: 8, Numpad9: 8,
+  Digit0: 9, Numpad0: 9,
+}
 
 const KEY_BINDINGS: Record<Action, string[]> = {
   accelerate: ['KeyW', 'ArrowUp', 'KeyI'],
   brake: ['KeyS', 'ArrowDown', 'KeyK'],
   drift: ['Space'],
   nitro: ['ShiftLeft', 'ShiftRight', 'KeyN', 'KeyR'],
-  item: ['KeyE', 'KeyF'],
+  item: ['KeyE'],
   power: ['KeyQ'],
+  ultimate: ['KeyF'],
+  skill1: ['Digit1', 'Numpad1'],
+  skill2: ['Digit2', 'Numpad2'],
+  skill3: ['Digit3', 'Numpad3'],
+  skill4: ['Digit4', 'Numpad4'],
+  skill5: ['Digit5', 'Numpad5'],
+  // Z fires instant Auto-30 stunt; T/Y/U/B/V act as category chord keys (hold + 1..6, or quick tap).
+  stunt: ['KeyZ'],
+  // G fires instant equipped emote; X acts as 10-emote chord key (hold + 1..9/0, or quick tap).
+  emote: ['KeyG'],
   pause: ['Escape', 'KeyP'],
   confirm: ['Enter', 'NumpadEnter'],
   // Menus handle Escape/Backspace through DOM keydown; `back` is the gamepad B button.
@@ -31,6 +69,14 @@ const PAD_BINDINGS: Record<Action, number[]> = {
   nitro: [3],
   item: [2],
   power: [1],
+  ultimate: [10],
+  skill1: [],
+  skill2: [],
+  skill3: [],
+  skill4: [],
+  skill5: [],
+  stunt: [13],
+  emote: [12],
   pause: [9],
   confirm: [0],
   back: [1],
@@ -52,6 +98,8 @@ export class Input {
   private touchButtons = new Set<Action>()
   private padPrev = new Set<Action>()
   private listeners: Array<() => void> = []
+  private chord: { kind: ChordKind; code: string; downAt: number; usedDigit: boolean } | null = null
+  private chordQueue: ChordCommand[] = []
 
   constructor() {
     const on = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void) => {
@@ -64,7 +112,10 @@ export class Input {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       const aliases: Record<string, string> = {
         w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', i: 'KeyI', j: 'KeyJ', k: 'KeyK', l: 'KeyL',
-        n: 'KeyN', e: 'KeyE', f: 'KeyF', c: 'KeyC', p: 'KeyP', ' ': 'Space', Shift: 'ShiftLeft',
+        n: 'KeyN', e: 'KeyE', f: 'KeyF', q: 'KeyQ', t: 'KeyT', y: 'KeyY', u: 'KeyU', b: 'KeyB', v: 'KeyV', z: 'KeyZ',
+        x: 'KeyX', g: 'KeyG', c: 'KeyC', p: 'KeyP', h: 'KeyH', ' ': 'Space', Shift: 'ShiftLeft',
+        '1': 'Digit1', '2': 'Digit2', '3': 'Digit3', '4': 'Digit4', '5': 'Digit5',
+        '6': 'Digit6', '7': 'Digit7', '8': 'Digit8', '9': 'Digit9', '0': 'Digit0',
         ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
         Escape: 'Escape', Enter: 'Enter', Backspace: 'Backspace',
       }
@@ -74,19 +125,45 @@ export class Input {
       const target = e.target as HTMLElement | null
       const typing = target?.matches?.('input, textarea, select, [contenteditable="true"]')
       if (typing) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       const code = codeFor(e)
       // Set membership naturally handles key-repeat while preserving one-shot presses.
       if (!this.keys.has(code)) {
         this.method = 'keyboard'
-        for (const [action, codes] of Object.entries(KEY_BINDINGS) as [Action, string[]][]) {
-          if (codes.includes(code)) this.pressed_.add(action)
+        const modKind = CHORD_MOD_CODES[code]
+        if (modKind) {
+          this.chord = { kind: modKind, code, downAt: performance.now(), usedDigit: false }
+        } else if (this.chord && code in DIGIT_SLOT) {
+          const slot = DIGIT_SLOT[code]
+          const maxSlots = this.chord.kind === 'emotes' ? 10 : 6
+          if (slot < maxSlots) {
+            this.chord.usedDigit = true
+            this.chordQueue.push({ chord: this.chord.kind, slot })
+            this.keys.add(code)
+            e.preventDefault()
+            return
+          }
+        } else {
+          for (const [action, codes] of Object.entries(KEY_BINDINGS) as [Action, string[]][]) {
+            if (codes.includes(code)) this.pressed_.add(action)
+          }
         }
       }
       this.keys.add(code)
       if (code === 'Space' || code.startsWith('Arrow') || STEER_KEYS.left.includes(code) || STEER_KEYS.right.includes(code) ||
           KEY_BINDINGS.accelerate.includes(code) || KEY_BINDINGS.brake.includes(code)) e.preventDefault()
     })
-    on('keyup', e => this.keys.delete(codeFor(e)))
+    on('keyup', e => {
+      const code = codeFor(e)
+      this.keys.delete(code)
+      if (this.chord && this.chord.code === code) {
+        const heldMs = performance.now() - this.chord.downAt
+        if (!this.chord.usedDigit && heldMs < 460) {
+          this.chordQueue.push({ chord: this.chord.kind, slot: -1 })
+        }
+        this.chord = null
+      }
+    })
     on('blur', () => this.reset())
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibilityChange)
   }
@@ -102,8 +179,20 @@ export class Input {
     this.padPrev.clear()
     this.held_.clear()
     this.pressed_.clear()
+    this.chord = null
+    this.chordQueue.length = 0
     this.axes.steer = this.axes.throttle = this.axes.brake = 0
     this.move.x = this.move.y = 0
+  }
+
+  /** Currently held stunt/emote chord modifier (used to render the live keyboard guide bar). */
+  get activeChord(): ChordKind | null {
+    return this.chord?.kind ?? null
+  }
+
+  /** Read and remove the next completed chord command (e.g. T+1 or quick-tap T). */
+  consumeChordCommand(): ChordCommand | null {
+    return this.chordQueue.shift() ?? null
   }
 
   /** Touch controls: steer from the on-screen stick. */
@@ -189,6 +278,7 @@ export class Input {
 
   clearPresses(): void {
     this.pressed_.clear()
+    this.chordQueue.length = 0
   }
 
   /** Gamepad rumble where supported (Chrome/Edge dual-rumble). */
