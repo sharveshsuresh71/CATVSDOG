@@ -3,6 +3,8 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
 
@@ -19,7 +21,7 @@ const VALID_TRACKS = new Set(['pet-city', 'dog-park', 'cat-kingdom', 'candy-isla
 const VALID_DIFFICULTIES = new Set(['easy', 'medium', 'hard'])
 const VALID_SUBMODES = new Set(['coop-team', 'vs-friends'])
 const VALID_STICKERS = new Set(['wave', 'fire', 'flag', 'cat', 'dog', 'heart', 'star', 'zap'])
-const VALID_EVENT_KINDS = new Set(['power', 'vfx', 'emote', 'item', 'finish'])
+const VALID_EVENT_KINDS = new Set(['power', 'vfx', 'stunt', 'emote', 'item', 'finish'])
 const VFX_ID_RE = /^[a-z][a-z0-9-]{1,30}$/
 const ROOM_CODE_RE = /^[A-Z0-9]{4,8}$/
 const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{6,48}$/
@@ -228,6 +230,71 @@ async function startServer(): Promise<void> {
   })
 
   if (!IS_PROD) {
+    // Dev-only single-flight full-project ZIP download (excludes secrets, node_modules, dist, .git, backups).
+    const zipPath = path.join(os.tmpdir(), 'cat-vs-dog-full-project.zip')
+    let zipBuiltAt = 0
+    let zipInFlight: Promise<string> | null = null
+    const buildProjectZip = (): Promise<string> => {
+      const now = Date.now()
+      if (fs.existsSync(zipPath) && now - zipBuiltAt < 60_000) {
+        return Promise.resolve(zipPath)
+      }
+      if (zipInFlight) return zipInFlight
+      const pyScript = [
+        'import os, sys, zipfile',
+        'root, out_path = sys.argv[1], sys.argv[2]',
+        'tmp_path = out_path + ".tmp"',
+        'skip_dirs = {"node_modules", "dist", ".git", ".aistudio", "__pycache__"}',
+        'stored_exts = {".glb", ".png", ".jpg", ".jpeg", ".webp", ".woff2", ".mp3", ".ogg", ".wasm", ".bin"}',
+        'with zipfile.ZipFile(tmp_path, "w", allowZip64=True) as zf:',
+        '    for cur, dirs, files in os.walk(root):',
+        '        dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith(".backup"))',
+        '        for fn in sorted(files):',
+        '            if fn.endswith(".zip") or fn.endswith(".log") or fn.startswith(".tmp-"):',
+        '                continue',
+        '            if fn.startswith(".env") and fn != ".env.example":',
+        '                continue',
+        '            full = os.path.join(cur, fn)',
+        '            if os.path.islink(full):',
+        '                continue',
+        '            rel = os.path.relpath(full, root)',
+        '            ext = os.path.splitext(fn)[1].lower()',
+        '            comp = zipfile.ZIP_STORED if ext in stored_exts else zipfile.ZIP_DEFLATED',
+        '            zf.write(full, os.path.join("cat-vs-dog", rel), compress_type=comp)',
+        'os.replace(tmp_path, out_path)',
+      ].join('\n')
+      zipInFlight = new Promise<string>((resolve, reject) => {
+        execFile('python3', ['-c', pyScript, __dirname, zipPath], { timeout: 120_000 }, err => {
+          zipInFlight = null
+          if (err) return reject(err)
+          zipBuiltAt = Date.now()
+          resolve(zipPath)
+        })
+      })
+      return zipInFlight
+    }
+
+    app.get('/api/export-zip', async (_req, res) => {
+      try {
+        const archive = await buildProjectZip()
+        const stat = await fs.promises.stat(archive)
+        res.setHeader('Content-Type', 'application/zip')
+        res.setHeader('Content-Disposition', 'attachment; filename="cat-vs-dog-full-project.zip"')
+        res.setHeader('Content-Length', String(stat.size))
+        res.setHeader('Cache-Control', 'no-store')
+        const stream = fs.createReadStream(archive)
+        stream.on('error', () => {
+          if (!res.headersSent) res.status(500).json({ ok: false, error: 'Failed to stream archive' })
+          else res.end()
+        })
+        stream.pipe(res)
+      } catch {
+        if (!res.headersSent) {
+          res.status(500).json({ ok: false, error: 'Could not build project ZIP archive' })
+        }
+      }
+    })
+
     const { createServer: createViteServer } = await import('vite')
     const vite = await createViteServer({
       server: { middlewareMode: true, allowedHosts: true },
@@ -500,6 +567,8 @@ async function startServer(): Promise<void> {
           at: now,
         }
         if (typeof msg.vfxId === 'string' && VFX_ID_RE.test(msg.vfxId)) payload.vfxId = msg.vfxId
+        if (typeof msg.stuntId === 'string' && VFX_ID_RE.test(msg.stuntId)) payload.stuntId = msg.stuntId
+        if (typeof msg.emoteId === 'string' && VFX_ID_RE.test(msg.emoteId)) payload.emoteId = msg.emoteId
         if (kind === 'finish') {
           player.finished = true
           player.finishTime = finiteClamp(msg.time, 0.1, 36000, 0)

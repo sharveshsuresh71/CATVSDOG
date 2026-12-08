@@ -11,6 +11,7 @@ import { TIER_COLORS, type Fx } from './fx'
 import { buildKart, kartProfileById, kartScaleFor, updateKartSpecialFx, type KartCustomization, type KartView, type KartProfileId } from './kartModel'
 import { createProgress, type Progress } from './rules'
 import { Tracker, type Track } from './track'
+import { evaluateStuntPose, type GameEmoteDef, type StuntDef } from './stunts'
 
 /**
  * One competitor: the reusable KartController (physics/handling) plus everything the race adds on
@@ -28,10 +29,26 @@ export class Racer {
   item: ItemKind | null = null
   /** Seconds until this racer's active power is ready again. */
   powerCooldown = 0
-  /** Seconds until this racer's equipped 30-VFX ultimate is ready again. */
+  /** Seconds until this racer's equipped 30-VFX ultimate is ready again (legacy alias for shortest slot). */
   vfxCooldown = 0
+  /** This racer's 5 drafted universe skills ordered [marvel, dc, movies, series, anime]. */
+  vfxLoadout: string[] = []
+  /** Independent cooldown seconds left for each of the 5 skill slots. */
+  vfxCooldowns: number[] = [0, 0, 0, 0, 0]
+  /** Short global cooldown (s) between consecutive skill casts so SFX/FX layer cleanly. */
+  vfxGlobalCooldown = 0
+  /** Next slot pointer used when tapping F / touch VFX quick-cycle button. */
+  vfxNextIndex = 0
+  /** AI: seconds until this rival considers casting one of its 5 exclusive drafted skills. */
+  aiVfxDelay = 6
+  /** Seconds until the next stunt can be triggered. */
+  stuntCooldown = 0
+  /** Currently playing 3D stunt + elapsed timer. */
+  activeStunt: { def: StuntDef; age: number } | null = null
   /** Seconds until the next manual cute emote burst. */
   emoteCooldown = 0
+  /** Active global emote micro-motion overlay. */
+  activeEmote: { def: GameEmoteDef; age: number } | null = null
   /** Active pre-race waiting pose on the starting grid. */
   preRacing = false
   /** Seconds left on this racer's power trail, and its colour. */
@@ -80,6 +97,8 @@ export class Racer {
   private readonly tmpPush = new THREE.Vector3()
   private readonly tmpYawEuler = new THREE.Euler()
   private readonly animatedRider?: AnimatedRider
+  private readonly baseBodyY: number
+  private readonly baseRiderY: number
   private celebrating = false
 
   constructor(
@@ -114,6 +133,8 @@ export class Racer {
     // Remove the hidden fallback before measuring the seat; otherwise its tall bounds lift the real rider into the roof.
     this.view.body.remove(this.view.driver)
     seatRiderOnKart(this.animatedRider, this.view.body, profile?.id)
+    this.baseBodyY = this.view.body.position.y
+    this.baseRiderY = this.animatedRider?.root.position.y ?? 0
     this.progress = createProgress(slot.s, track.length)
     if (!isPlayer) {
       this.driver = new SplineDriver({ skill, lane: ((id * 0.37) % 1) * 1.2 - 0.6, bravery: 0.4 + skill * 0.6, wobble: (1 - skill) * 0.5 })
@@ -198,9 +219,51 @@ export class Racer {
     // Spring squash for hops/landings.
     this.squashVel += (-this.squash * 220 - this.squashVel * 14) * dt
     this.squash += this.squashVel * dt
+    v.body.position.y = this.baseBodyY
     v.body.rotation.set(this.pitch, k.drifting ? -k.driftDir * 0.32 : 0, this.lean)
     v.body.rotation.y += k.spinAngle
     v.body.scale.set(1 + this.squash * 0.5, 1 - this.squash, 1 + this.squash * 0.5)
+    let riderJump = 0
+    let riderSpin = 0
+    if (this.activeStunt) {
+      this.activeStunt.age += dt
+      const t = this.activeStunt.age / Math.max(0.2, this.activeStunt.def.duration)
+      if (t >= 1) {
+        this.activeStunt = null
+        this.bounce(0.32)
+      } else {
+        const pose = evaluateStuntPose(this.activeStunt.def, t)
+        v.body.position.y = this.baseBodyY + pose.dy
+        v.body.rotation.x += pose.rx
+        v.body.rotation.y += pose.ry
+        v.body.rotation.z += pose.rz
+        v.body.scale.x *= pose.scaleX
+        v.body.scale.y *= pose.scaleY
+        v.body.scale.z *= pose.scaleX
+        riderJump = pose.riderJump
+        riderSpin = pose.riderSpin
+      }
+    }
+    let emoPitch = 0
+    let emoYaw = 0
+    let emoRoll = 0
+    if (this.activeEmote) {
+      this.activeEmote.age += dt
+      const et = this.activeEmote.age / Math.max(0.4, this.activeEmote.def.duration)
+      if (et >= 1) {
+        this.activeEmote = null
+      } else {
+        const env = Math.sin(et * Math.PI)
+        switch (this.activeEmote.def.motion) {
+          case 'bounce': riderJump += Math.abs(Math.sin(et * Math.PI * 4)) * 0.22 * env; break
+          case 'hop': riderJump += Math.abs(Math.sin(et * Math.PI * 3)) * 0.28 * env; emoPitch = -0.15 * env; break
+          case 'twirl': riderSpin += et * Math.PI * 2; riderJump += 0.12 * env; break
+          case 'wiggle': emoRoll = Math.sin(et * Math.PI * 8) * 0.26 * env; emoYaw = Math.sin(et * Math.PI * 4) * 0.22 * env; break
+          case 'bow': emoPitch = Math.sin(et * Math.PI * 2) * 0.36 * env; break
+          case 'tilt': emoRoll = Math.sin(et * Math.PI * 3) * 0.28 * env; riderJump += 0.08 * env; break
+        }
+      }
+    }
     // Wheels.
     this.wheelSpin += (k.speed * dt) / 0.36
     for (const w of v.wheels) w.rotation.x = this.wheelSpin
@@ -211,10 +274,11 @@ export class Racer {
     const speedRatio = THREE.MathUtils.clamp(Math.abs(k.speed) / Math.max(1, k.spec.maxSpeed), 0, 1.35)
     const boosting = k.boostTime > 0
     if (this.animatedRider) {
+      this.animatedRider.root.position.y = this.baseRiderY + riderJump
       this.animatedRider.root.rotation.set(
-        attackT * 0.14 - hitT * 0.22 + (boosting ? -0.08 : 0),
-        -steer * 0.16 + hitT * Math.sin(time * 28) * 0.12,
-        this.lean * 0.65,
+        attackT * 0.14 - hitT * 0.22 + (boosting ? -0.08 : 0) + emoPitch,
+        -steer * 0.16 + hitT * Math.sin(time * 28) * 0.12 + riderSpin + emoYaw,
+        this.lean * 0.65 + emoRoll,
       )
       this.animatedRider.updateVisual(time, dt, {
         steer,

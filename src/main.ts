@@ -18,6 +18,7 @@ import { Ui } from './ui/ui'
 import { mountAppShell } from './ui/app-shell'
 import { CoopClient, readRoomCodeFromUrl, type CoopRoom } from './net/coop-client'
 import { emoteProfileFor } from './game/cute-pets'
+import { normalizeVfxLoadout, type VfxLoadout } from './game/epic-vfx'
 
 const ROSTER_IDS = ['tiger', 'snowball', 'shadow', 'orangecat', 'ninjacat', 'goldenretriever', 'bulldog', 'husky', 'corgi', 'dalmatian'] as const
 const KART_IDS: KartProfileId[] = ['speed', 'monster', 'rocket', 'sports', 'legendary', 'master']
@@ -75,7 +76,8 @@ async function boot(): Promise<void> {
   let loadTrackEnvironment: (trackId: TrackId) => Promise<void> = async () => undefined
   let coop!: CoopClient
 
-  const activeVfxId = (charId = selection.characterId) => save.data.equippedVfxId || emoteProfileFor(charId).defaultVfxId
+  const activeLoadout = (): VfxLoadout => normalizeVfxLoadout(save.data.equippedVfxLoadout, save.data.equippedVfxId)
+  const activeVfxId = (charId = selection.characterId) => save.data.equippedVfxId || activeLoadout().anime || emoteProfileFor(charId).defaultVfxId
 
   const makeHooks = (): GameHooks => ({
     banner: (kind, vars) => ui.banner(kind, vars),
@@ -113,6 +115,9 @@ async function boot(): Promise<void> {
     game.reducedMotion = save.data.reducedMotion
     game.sensitivity = save.data.sensitivity
     game.setEquippedVfx(save.data.equippedVfxId ?? '')
+    game.setVfxLoadout(save.data.equippedVfxLoadout, save.data.equippedVfxId)
+    game.setStuntPrefs(save.data.equippedStuntId, save.data.stuntAutoCycle ?? true)
+    game.setEquippedEmote(save.data.equippedEmoteId)
     if (coop?.room) game.setCoopSession(coop.room, coop.clientId)
     ui.setTrackOutline(game.track.outline(4))
     updateDebugHook()
@@ -228,17 +233,33 @@ async function boot(): Promise<void> {
     },
     selectVfx: vfxId => {
       game?.setEquippedVfx(vfxId)
-      if (coop.inRoom) coop.update({ vfxId: vfxId || emoteProfileFor(selection.characterId).defaultVfxId })
+      if (coop.inRoom) coop.update({ vfxId: vfxId || activeVfxId() })
     },
-    previewEmote: () => {
-      game?.previewShowroomEmote()
+    selectVfxLoadout: (loadout, headlineVfxId) => {
+      game?.setVfxLoadout(loadout, headlineVfxId)
+      if (headlineVfxId) game?.setEquippedVfx(headlineVfxId)
+      if (coop.inRoom) coop.update({ vfxId: headlineVfxId || loadout.anime })
+    },
+    selectStunt: (stuntId, autoCycle) => {
+      game?.setStuntPrefs(stuntId, autoCycle)
+    },
+    selectEmote: emoteId => {
+      game?.setEquippedEmote(emoteId)
+    },
+    previewEmote: emoteId => {
+      game?.previewShowroomEmote(emoteId)
+    },
+    previewStunt: stuntId => {
+      game?.previewShowroomStunt(stuntId)
     },
     previewVfx: vfxId => {
       game?.previewShowroomVfx(vfxId)
     },
     triggerPower: () => game?.triggerPlayerPower(),
+    triggerSkill: slot => game?.triggerPlayerSkill(slot),
+    triggerStunt: stuntId => game?.triggerPlayerStunt(stuntId),
     triggerUltimate: () => game?.triggerPlayerUltimate(),
-    triggerEmote: () => game?.triggerPlayerEmote(),
+    triggerEmote: emoteId => game?.triggerPlayerEmote(emoteId),
     openCoop: prefillCode => {
       if (prefillCode) ui.setCoopPrefillCode(prefillCode)
       coop.connect()

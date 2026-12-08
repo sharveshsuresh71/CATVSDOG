@@ -46,8 +46,10 @@ export type CoopRaceEvent = {
   clientId: string
   name: string
   characterId: string
-  kind: 'power' | 'vfx' | 'emote' | 'item' | 'finish'
+  kind: 'power' | 'vfx' | 'stunt' | 'emote' | 'item' | 'finish'
   vfxId?: string
+  stuntId?: string
+  emoteId?: string
   time?: number
   at: number
 }
@@ -230,7 +232,7 @@ export class CoopClient {
     this.rawSend({ type: 'race:pose', ...pose })
   }
 
-  sendRaceEvent(kind: CoopRaceEvent['kind'], extra?: { vfxId?: string; time?: number }): void {
+  sendRaceEvent(kind: CoopRaceEvent['kind'], extra?: { vfxId?: string; stuntId?: string; emoteId?: string; time?: number }): void {
     if (!this.room || !this.connected) return
     this.rawSend({ type: 'race:event', kind, ...extra })
   }

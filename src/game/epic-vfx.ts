@@ -65,8 +65,132 @@ export const EPIC_VFX_CATALOG: EpicVfxDef[] = [
 
 export const EPIC_VFX_IDS = new Set(EPIC_VFX_CATALOG.map(v => v.id))
 
+export const VFX_CATEGORIES: readonly VfxCategory[] = ['marvel', 'dc', 'movies', 'series', 'anime']
+
+export const VFX_CATEGORY_META: Record<VfxCategory, { label: string; short: string; color: string; icon: string }> = {
+  marvel: { label: 'Marvel', short: 'MRV', color: '#ff3b5c', icon: '🛡️' },
+  dc: { label: 'DC', short: 'DC', color: '#ffd829', icon: '⚡' },
+  movies: { label: 'Movies', short: 'MOV', color: '#48c8ff', icon: '🎬' },
+  series: { label: 'Series', short: 'SER', color: '#c06bff', icon: '📺' },
+  anime: { label: 'Anime', short: 'ANI', color: '#ff85b3', icon: '🌸' },
+}
+
+/** Player or opponent 5-skill loadout: exactly 1 picked skill from each of the 5 universes. */
+export type VfxLoadout = Record<VfxCategory, string>
+
+export const DEFAULT_VFX_LOADOUT: VfxLoadout = {
+  marvel: 'arc-repulsor',
+  dc: 'speed-force',
+  movies: 'hyper-warp',
+  series: 'upside-rift',
+  anime: 'super-aura',
+}
+
+export type SkillBonusKind = 'blast' | 'shield' | 'warp' | 'nitro' | 'dash'
+export type SkillBonus = {
+  kind: SkillBonusKind
+  tag: string
+  shieldSec?: number
+  shockRadius?: number
+  nitroGain?: number
+  extraBoostMul?: number
+}
+
+const SHIELD_SKILLS = new Set(['vibranium-pulse', 'emerald-construct', 'lasso-aura', 'arcane-patronus', 'valyrian-frost'])
+const BLAST_SKILLS = new Set(['arc-repulsor', 'bifrost-storm', 'chaos-hex', 'solar-flare', 'dino-quake', 'upside-rift', 'dragon-breath', 'spirit-beam', 'domain-sphere', 'rasen-spiral'])
+const NITRO_SKILLS = new Set(['mystic-portal', 'bat-swarm', 'trident-tidal', 'digital-rain', 'hexcore-burst', 'chrono-vortex', 'sakura-storm'])
+const WARP_SKILLS = new Set(['speed-force', 'hyper-warp', 'time-flux', 'thunder-flash'])
+
+export function skillBonusFor(def: EpicVfxDef): SkillBonus {
+  if (SHIELD_SKILLS.has(def.id)) return { kind: 'shield', tag: '🛡️ Shield', shieldSec: 3.4 }
+  if (BLAST_SKILLS.has(def.id)) return { kind: 'blast', tag: '💥 Blast', shockRadius: 12.5 }
+  if (NITRO_SKILLS.has(def.id)) return { kind: 'nitro', tag: '🔋 +Nitro', nitroGain: 42 }
+  if (WARP_SKILLS.has(def.id)) return { kind: 'warp', tag: '🚀 Warp', extraBoostMul: 0.09, shieldSec: 1.4 }
+  return { kind: 'dash', tag: '⚡ Surge', extraBoostMul: 0.05, nitroGain: 18 }
+}
+
 export function vfxById(id: string): EpicVfxDef {
   return EPIC_VFX_CATALOG.find(v => v.id === id) ?? EPIC_VFX_CATALOG[0]
+}
+
+export function vfxInCategory(category: VfxCategory): EpicVfxDef[] {
+  return EPIC_VFX_CATALOG.filter(v => v.category === category)
+}
+
+/** Ensures a valid 5-skill loadout with 1 authentic skill from each of Marvel, DC, Movies, Series, and Anime. */
+export function normalizeVfxLoadout(
+  raw?: Partial<Record<string, string>> | null,
+  legacySingleVfxId?: string,
+): VfxLoadout {
+  const out: VfxLoadout = { ...DEFAULT_VFX_LOADOUT }
+  if (legacySingleVfxId && EPIC_VFX_IDS.has(legacySingleVfxId)) {
+    const legacy = vfxById(legacySingleVfxId)
+    out[legacy.category] = legacy.id
+  }
+  if (raw && typeof raw === 'object') {
+    for (const cat of VFX_CATEGORIES) {
+      const candidate = raw[cat]
+      if (typeof candidate === 'string' && EPIC_VFX_IDS.has(candidate)) {
+        const def = vfxById(candidate)
+        if (def.category === cat) out[cat] = def.id
+      }
+    }
+  }
+  return out
+}
+
+export function loadoutToArray(loadout: VfxLoadout): EpicVfxDef[] {
+  return VFX_CATEGORIES.map(cat => vfxById(loadout[cat]))
+}
+
+/** Picks 1 random skill per category, optionally avoiding excluded IDs. */
+export function randomVfxLoadout(excludeIds?: ReadonlySet<string>): VfxLoadout {
+  const out = {} as VfxLoadout
+  for (const cat of VFX_CATEGORIES) {
+    const all = vfxInCategory(cat)
+    const allowed = excludeIds ? all.filter(v => !excludeIds.has(v.id)) : all
+    const pool = allowed.length > 0 ? allowed : all
+    out[cat] = pool[Math.floor(Math.random() * pool.length)].id
+  }
+  return out
+}
+
+/**
+ * Exclusive AI skill draft: every opponent gets 5 skills (1 from each of Marvel, DC, Movies,
+ * Series, Anime) drawn STRICTLY from the skills the player did NOT pick.
+ * Because each category has 6 skills, the remaining 5 unpicked skills are shuffled and spread
+ * evenly across rivals so opponents never duplicate the player's 5 picks!
+ */
+export function draftOpponentLoadouts(playerLoadout: VfxLoadout, count: number): VfxLoadout[] {
+  const taken = new Set<string>(VFX_CATEGORIES.map(cat => playerLoadout[cat]))
+  const pools: Record<VfxCategory, string[]> = {
+    marvel: [],
+    dc: [],
+    movies: [],
+    series: [],
+    anime: [],
+  }
+  for (const cat of VFX_CATEGORIES) {
+    const remaining = vfxInCategory(cat)
+      .filter(v => !taken.has(v.id))
+      .map(v => v.id)
+    // Fisher-Yates shuffle so every race feels fresh.
+    for (let i = remaining.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[remaining[i], remaining[j]] = [remaining[j], remaining[i]]
+    }
+    pools[cat] = remaining
+  }
+  const results: VfxLoadout[] = []
+  for (let r = 0; r < count; r += 1) {
+    const deck = {} as VfxLoadout
+    for (const cat of VFX_CATEGORIES) {
+      const pool = pools[cat]
+      deck[cat] = pool[r % pool.length]
+    }
+    results.push(deck)
+  }
+  return results
 }
 
 type ActiveEffect = {

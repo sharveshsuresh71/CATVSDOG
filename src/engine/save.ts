@@ -47,6 +47,10 @@ export type SaveData = {
   equippedKartId: string
   equippedTrackId: string
   equippedVfxId?: string
+  equippedVfxLoadout?: Record<string, string>
+  equippedStuntId?: string
+  equippedEmoteId?: string
+  stuntAutoCycle?: boolean
   garageCustomization: GarageCustomization
 }
 
@@ -133,6 +137,17 @@ function readCustomization(value: unknown, fallback: GarageCustomization): Garag
   }
 }
 
+const VFX_CAT_KEYS = new Set(['marvel', 'dc', 'movies', 'series', 'anime'])
+
+function readVfxLoadout(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (VFX_CAT_KEYS.has(k) && isId(v)) out[k] = v
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 function readTimeTrialBests(value: unknown): Record<string, number> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   const bests: Record<string, number> = {}
@@ -211,6 +226,10 @@ export function parseSave(raw: string | null): SaveData {
     equippedKartId,
     equippedTrackId,
     ...(isId(data.equippedVfxId) ? { equippedVfxId: data.equippedVfxId } : {}),
+    ...(readVfxLoadout(data.equippedVfxLoadout) ? { equippedVfxLoadout: readVfxLoadout(data.equippedVfxLoadout) } : {}),
+    ...(isId(data.equippedStuntId) ? { equippedStuntId: data.equippedStuntId } : {}),
+    ...(isId(data.equippedEmoteId) ? { equippedEmoteId: data.equippedEmoteId } : {}),
+    ...(typeof data.stuntAutoCycle === 'boolean' ? { stuntAutoCycle: data.stuntAutoCycle } : {}),
     garageCustomization: readCustomization(data.garageCustomization, base.garageCustomization),
   }
 }
