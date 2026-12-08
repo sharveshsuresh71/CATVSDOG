@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "title": "CAT VS DOG",
+  "description": "An original offline 3D arcade kart racer. Pick a cat or dog, tune your kart, and race seven AI rivals across six custom-built tracks.",
+  "defaultCaptions": {
+    "x": "Cats vs dogs. One track. Total chaos. Play CAT VS DOG!",
+    "facebook": "Pick your side and race seven rivals in CAT VS DOG.",
+    "reddit": "CAT VS DOG is a colorful offline kart racer with ten animal drivers and six original tracks.",
+    "discord": "The cats and dogs are racing. Jump into CAT VS DOG!"
+  },
+  "assets": {
+    "og": "public/share/og.png",
+    "favicon": "public/favicon.svg"
+  }
+}

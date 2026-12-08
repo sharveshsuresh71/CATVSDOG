@@ -1,0 +1,14 @@
+node_modules/
+dist/
+shots/
+/.manus-webdev/preview-identity.json
+# Assets restored from assets.lock.json
+/assets/models/cat-driver-animated.glb
+/assets/models/cat-driver-base.glb
+/assets/models/cat-driver-rig.glb
+/assets/models/dog-driver-animated.glb
+/assets/models/dog-driver-base.glb
+/assets/models/dog-driver-rig.glb
+# Assets restored from assets.lock.json
+/assets/share/favicon.png
+/assets/share/og.png

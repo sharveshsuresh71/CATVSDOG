@@ -1,0 +1,12 @@
+Cartoon Mount Pets - LICENSE
+(c) 2026 Fanix Studio (fanix3d). All rights reserved except as granted below.
+
+You MAY use these assets in unlimited commercial and non-commercial projects (games, Roblox experiences,
+apps, videos, renders, prototypes), modified or unmodified, after purchase / download from an official
+Fanix Studio store page (itch.io fanix3d, Fab, CGTrader).
+
+You may NOT resell, share or redistribute the asset files themselves (alone, in another asset pack, as a
+"free model" on a public library such as the Roblox Creator Store, or as NFTs), and you may not use them
+to train AI models.
+
+Credit is appreciated but not required: "Pets by Fanix Studio".

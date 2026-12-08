@@ -1,0 +1,9 @@
+Dryptopia scenery credits
+
+This work is based on "bbr2 - dryptopia" by amogusstrikesback:
+https://sketchfab.com/3d-models/bbr2-dryptopia-308ff8d67eaa4263af3721fe53fc4fb2
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Changes made: the source road and sand floor were removed, static scenery meshes
+were grouped by material for web rendering, and the scenic set is scaled in-game.

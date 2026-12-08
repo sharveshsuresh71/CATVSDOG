@@ -1,0 +1,1332 @@
+{
+  "version": 2,
+  "groups": {
+    "models": {
+      "name": "Models",
+      "order": 10
+    },
+    "sharing": {
+      "name": "Sharing & branding",
+      "order": 20
+    }
+  },
+  "bundles": {},
+  "assets": {
+    "assets/models/cat-driver-animated.glb": {
+      "path": "/models/cat-driver-animated.glb",
+      "sha256": "sha256:92e3f7d5239f61e3c92bbaed8fac0159993b1d0cd5bbe7ded8e61005902a0114",
+      "size": 1048336,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/cat-driver-base.glb": {
+      "path": "/models/cat-driver-base.glb",
+      "sha256": "sha256:4d7abe12f4b77350a2a839ebcf047f39a1817f547989e15949e7810e8faca92f",
+      "size": 873096,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/cat-driver-rig.glb": {
+      "path": "/models/cat-driver-rig.glb",
+      "sha256": "sha256:c4457593c6cef4bddf42b1b1a3bf5d0e7681f337e51e819afcfb09e0ffbb7398",
+      "size": 991888,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/dog-driver-animated.glb": {
+      "path": "/models/dog-driver-animated.glb",
+      "sha256": "sha256:cb4a42fd512ba1ebebe3070f4626e31d3b61c734c82a7c96b0c4d2c2e78e66b0",
+      "size": 618096,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/dog-driver-base.glb": {
+      "path": "/models/dog-driver-base.glb",
+      "sha256": "sha256:ec742bfddee8a54d49e3f70ca97efba6cc870cb8e7882bf0120bb914abba63a0",
+      "size": 513204,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/dog-driver-rig.glb": {
+      "path": "/models/dog-driver-rig.glb",
+      "sha256": "sha256:0bcf0c4fc7910b075596de07237f3cddbc7f6ee42953fd6b88343f9516b4277d",
+      "size": 561880,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/share/favicon.png": {
+      "path": "/favicon.svg",
+      "sha256": "sha256:e44ef9620e979e85537923d875e101c0d294bccebb0f2290c44a085ffe1386de",
+      "size": 4887509,
+      "assetType": "image",
+      "groupId": "sharing"
+    },
+    "assets/share/og.png": {
+      "path": "/share/og.png",
+      "sha256": "sha256:fc42c8adf612191bc8678825f85a653ad162c4375858316ebd61fda3f18a5981",
+      "size": 6949356,
+      "assetType": "image",
+      "groupId": "sharing"
+    },
+    "assets/models/karts/monster.glb": {
+      "path": "/models/karts/monster.glb",
+      "sha256": "sha256:0a6dd3ff2c27abdaa1a61f2a01475f315b0b0b33431e128bc0f1f219338715b8",
+      "size": 150552,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_purpleA.glb": {
+      "path": "/models/nature/flower_purpleA.glb",
+      "sha256": "sha256:f6fc34c96a03420a74fe36d4c2d0ec88f15204fcad99cd1416c3c4ecb22e48c4",
+      "size": 7112,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_purpleB.glb": {
+      "path": "/models/nature/flower_purpleB.glb",
+      "sha256": "sha256:2afb10cd68a9a7b185fc46110be0da550ea2aef86ef9ac6b7339f217eb4b636a",
+      "size": 8084,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_purpleC.glb": {
+      "path": "/models/nature/flower_purpleC.glb",
+      "sha256": "sha256:beb85b66766c9943a89a5ee27114d3befe22569db9a6f0b5f8366b687f9c1e42",
+      "size": 7600,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_redA.glb": {
+      "path": "/models/nature/flower_redA.glb",
+      "sha256": "sha256:171930b7789ddbf735af3745576b5393750beb9133b9ff4a444bb6bb2986c020",
+      "size": 7104,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_redC.glb": {
+      "path": "/models/nature/flower_redC.glb",
+      "sha256": "sha256:5a5c9c8572e8f56287ee1f5f836f98ac08e275f31325b4bc91d2832bc142ceb7",
+      "size": 7600,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_yellowA.glb": {
+      "path": "/models/nature/flower_yellowA.glb",
+      "sha256": "sha256:8a3b08cd2ca411c21f9c581d5bda651d78b13c50cba45ad8fa0389398ead6d1d",
+      "size": 7120,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/flower_yellowB.glb": {
+      "path": "/models/nature/flower_yellowB.glb",
+      "sha256": "sha256:aaa8707779a5de59f881f80185bc507b35ec3fd5f23a39d6447ef61141dcd4f5",
+      "size": 11256,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/grass_leafs.glb": {
+      "path": "/models/nature/grass_leafs.glb",
+      "sha256": "sha256:8bc4c0b17c2e64c34e1acbf7c4a2fd8c04cfcd7155328e61767887b2ced112c7",
+      "size": 4608,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/grass_leafsLarge.glb": {
+      "path": "/models/nature/grass_leafsLarge.glb",
+      "sha256": "sha256:a68b9b3d9639afaeb4ace840d5a8e3f21ffc4e8afc1eab15566500fbb2bee3e3",
+      "size": 13988,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/hanging_moss.glb": {
+      "path": "/models/nature/hanging_moss.glb",
+      "sha256": "sha256:2124c2d038054f1ea89d470a6095d35c2fbdb2674916db93400ea6ed5f499cb0",
+      "size": 4776,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/log_large.glb": {
+      "path": "/models/nature/log_large.glb",
+      "sha256": "sha256:e7a92369062d491e5a31a163d390e07db04ee573605bbfa84c00660d18896b4c",
+      "size": 7924,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/mushroom_redGroup.glb": {
+      "path": "/models/nature/mushroom_redGroup.glb",
+      "sha256": "sha256:29f02df0589dd2b09e8d2aff6a4662394dac5cfcf1fec701640dcbd6127e0802",
+      "size": 14960,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/mushroom_tanGroup.glb": {
+      "path": "/models/nature/mushroom_tanGroup.glb",
+      "sha256": "sha256:2dc979485f164d7dce34329096271f44e0c9ea329c104251d94bcfbc8f8fe05e",
+      "size": 14956,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/plant_bush.glb": {
+      "path": "/models/nature/plant_bush.glb",
+      "sha256": "sha256:ae7b1beb39e242b13f5f29e3ec23ef21034b814f82297b8aa00a9bf4e1b09590",
+      "size": 4396,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/plant_bushDetailed.glb": {
+      "path": "/models/nature/plant_bushDetailed.glb",
+      "sha256": "sha256:2e0487020d68ccf664435db9d829c78ae00e6d2785ee3ec10b9f89cc70a10406",
+      "size": 10172,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/plant_bushLarge.glb": {
+      "path": "/models/nature/plant_bushLarge.glb",
+      "sha256": "sha256:10e1d9fbf29d96d1d1a56fb2ce25ae66537505101759229afe01ae22c6c45e02",
+      "size": 6436,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/plant_bushLargeTriangle.glb": {
+      "path": "/models/nature/plant_bushLargeTriangle.glb",
+      "sha256": "sha256:098af3618e20e5a2cb5f6e24a7c67c0a80663f989137d86430bc9e2b1b2d52e4",
+      "size": 4564,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/plant_bushSmall.glb": {
+      "path": "/models/nature/plant_bushSmall.glb",
+      "sha256": "sha256:a9620a7d1fb165ae68d323676f80dbb2a9e3aafb21110d18d18d90b07026b91d",
+      "size": 3212,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/plant_flatTall.glb": {
+      "path": "/models/nature/plant_flatTall.glb",
+      "sha256": "sha256:b192523736f32754788de4dc7a5dcf30a58322b260ec8969120c91432a10b633",
+      "size": 3480,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_largeA.glb": {
+      "path": "/models/nature/rock_largeA.glb",
+      "sha256": "sha256:6dd15390fd96501dcd1454765a17ba61dbbd8d47705dfe5149c8dd92b353ce25",
+      "size": 7552,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_largeB.glb": {
+      "path": "/models/nature/rock_largeB.glb",
+      "sha256": "sha256:caa8b025833d4dabf6d98fe2e96cf2fbd886693ac990df0db75f9d827194374b",
+      "size": 8560,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_largeC.glb": {
+      "path": "/models/nature/rock_largeC.glb",
+      "sha256": "sha256:23aee8b727adeaf260207af3e0615dc69aa766c6d87de1d44cbc8c2711d74dd1",
+      "size": 7004,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_largeD.glb": {
+      "path": "/models/nature/rock_largeD.glb",
+      "sha256": "sha256:e4fefd8d8d7deab42be61bd222bcd088330012f0025789146b81f25a46095ffd",
+      "size": 7992,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_tallA.glb": {
+      "path": "/models/nature/rock_tallA.glb",
+      "sha256": "sha256:88250f236a3b75f8b55c1d8afb6af020f8a91b1e81f9fb51f7ef513420d45a2d",
+      "size": 12072,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_tallB.glb": {
+      "path": "/models/nature/rock_tallB.glb",
+      "sha256": "sha256:b3fb7899c317a3b026fa6ced0e1eaaa596d9dd0d95efeacfb5e05d25322f19b9",
+      "size": 14060,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_tallC.glb": {
+      "path": "/models/nature/rock_tallC.glb",
+      "sha256": "sha256:87943b8b0d244ec9832d5dca9bf3cee2ab62aaa81797749f21a972f85c1f3be4",
+      "size": 5184,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/rock_tallD.glb": {
+      "path": "/models/nature/rock_tallD.glb",
+      "sha256": "sha256:c0c6965e87e81cda1524110243f158aba8fbd0218af74432fb352fe4f647cb78",
+      "size": 5132,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/stone_tallA.glb": {
+      "path": "/models/nature/stone_tallA.glb",
+      "sha256": "sha256:3070bd574104abce19f5e3c82c917cb7f52801720377beba7aad76058408d5db",
+      "size": 11644,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/stone_tallB.glb": {
+      "path": "/models/nature/stone_tallB.glb",
+      "sha256": "sha256:4dc2798870b56fe4028f47418994c8b7c336baf7045bf034fe8117cb7e635ba1",
+      "size": 13596,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/stump_round.glb": {
+      "path": "/models/nature/stump_round.glb",
+      "sha256": "sha256:e9b0f385f0ef98493ef716a055aa51e0b99efb8445279be7bb8bd83329a4c4af",
+      "size": 5644,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_default.glb": {
+      "path": "/models/nature/tree_default.glb",
+      "sha256": "sha256:562d29638c902de3c7bee465d3a53bb77117efbc392ae04ed894faf6b5dc691d",
+      "size": 9428,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_detailed.glb": {
+      "path": "/models/nature/tree_detailed.glb",
+      "sha256": "sha256:c041daf2f0fb1d49e4325227cbcd58667adbe51e9b55e8c1f0a94b74cc521b3b",
+      "size": 31412,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_fat.glb": {
+      "path": "/models/nature/tree_fat.glb",
+      "sha256": "sha256:84b262c5dda3a91ac6c95f9d8b23a0ebbb1951d678c0e1375d3e32623cc43ee2",
+      "size": 5576,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_oak.glb": {
+      "path": "/models/nature/tree_oak.glb",
+      "sha256": "sha256:d7fd8773674928c50c11b66d12c636d49bdcc15a8b1c7fbb98e6f63a3439a3f3",
+      "size": 14644,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_palmBend.glb": {
+      "path": "/models/nature/tree_palmBend.glb",
+      "sha256": "sha256:8af9dae16ce3c03183f9457996ebdd135167199514e8f4f944ee2bd82828d5c9",
+      "size": 14820,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_palmDetailedTall.glb": {
+      "path": "/models/nature/tree_palmDetailedTall.glb",
+      "sha256": "sha256:2cbea0f9621cde884c63a7b4ad787bda1d051fa27ef3c66b9f2b65328dc53683",
+      "size": 28204,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_palmTall.glb": {
+      "path": "/models/nature/tree_palmTall.glb",
+      "sha256": "sha256:cbd2c2ea7d0316be7514d44699527c566ce91e0542e8b6c6bf431a155e5655f6",
+      "size": 15592,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_pineRoundA.glb": {
+      "path": "/models/nature/tree_pineRoundA.glb",
+      "sha256": "sha256:7dc9711f31585eafdcb965d0649c30af5e19f2def1955f7a915081d30759ef8e",
+      "size": 14488,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_pineRoundB.glb": {
+      "path": "/models/nature/tree_pineRoundB.glb",
+      "sha256": "sha256:d4b664a2ac27ffec4125d95dffebed23471595f3a86650a55bcb9ac6b7c54637",
+      "size": 18464,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature/tree_pineTallA.glb": {
+      "path": "/models/nature/tree_pineTallA.glb",
+      "sha256": "sha256:e0a56eb196d8a64ba86c7304d607136e17e6f9ad748dffcf86bd53b18b91b196",
+      "size": 7200,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-bunny.glb": {
+      "path": "/models/pets/animal-bunny.glb",
+      "sha256": "sha256:3e694e98c48f0556587d9a3202da2f20344aa21a15f70bb3736eec5048129548",
+      "size": 62720,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-cat.glb": {
+      "path": "/models/pets/animal-cat.glb",
+      "sha256": "sha256:6b833a5adeb04ca4156b4af0783af8a81f10efa955ce308860045ed7421ba30a",
+      "size": 84188,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-chick.glb": {
+      "path": "/models/pets/animal-chick.glb",
+      "sha256": "sha256:7d5a5bc20104600d76d8d7aa7a810bed47d33045721945e3e7e73f585d70f0e4",
+      "size": 55892,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-cow.glb": {
+      "path": "/models/pets/animal-cow.glb",
+      "sha256": "sha256:4f9596db53be5d64c91a6193ef384db3bc7eae52b8c3e44ea5002e106ac86d4f",
+      "size": 58540,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-dog.glb": {
+      "path": "/models/pets/animal-dog.glb",
+      "sha256": "sha256:67c043ad194e368f617133a62640443a1407141aef4afec17f317f895416a22f",
+      "size": 62140,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-elephant.glb": {
+      "path": "/models/pets/animal-elephant.glb",
+      "sha256": "sha256:c694fcd82214210498bf9e456e1ca20cfbe9a60fd81898a40c1bb2c9969fbc8d",
+      "size": 68240,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-giraffe.glb": {
+      "path": "/models/pets/animal-giraffe.glb",
+      "sha256": "sha256:92e9065fcad28143294240948f7b9e57675d000a4e9cf6912e9d7aeab127aac3",
+      "size": 75952,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-hog.glb": {
+      "path": "/models/pets/animal-hog.glb",
+      "sha256": "sha256:cdb47daa5e2392f7ab931356d0836e97dd5029aa16305115f7e19da4ce1d8180",
+      "size": 70240,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-lion.glb": {
+      "path": "/models/pets/animal-lion.glb",
+      "sha256": "sha256:cc6cef7407e3936f5e244b75e5bee0b81abbafc61f1d4cd7d0f8072ef8e7302a",
+      "size": 98436,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-monkey.glb": {
+      "path": "/models/pets/animal-monkey.glb",
+      "sha256": "sha256:1e94774f8e53a213babd5c0f2599109eb8c55335feaab689394f688445696310",
+      "size": 87316,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-parrot.glb": {
+      "path": "/models/pets/animal-parrot.glb",
+      "sha256": "sha256:da1d1cd62c420c12674c9055bd1332fd3f5255d0a0eaa9f201d0a78590f91f8f",
+      "size": 64120,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-pig.glb": {
+      "path": "/models/pets/animal-pig.glb",
+      "sha256": "sha256:7bfa642716593effaf0800a8ab5384304df24b79701797703c39226df8912cc8",
+      "size": 56760,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/pets/animal-tiger.glb": {
+      "path": "/models/pets/animal-tiger.glb",
+      "sha256": "sha256:33a7f99026a3bea68844e55d94f6caf9a49dc80c75c50c4d30e96aeb7074cdc3",
+      "size": 91476,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/drivers/LICENSE-cartoon-mount-pets.txt": {
+      "path": "/models/drivers/LICENSE-cartoon-mount-pets.txt",
+      "sha256": "sha256:3daf93c9c017fff1ca37bee559ff665f0e24163bf1554e267af4aaeb9e52b951",
+      "size": 682,
+      "assetType": "license",
+      "groupId": "licenses"
+    },
+    "assets/models/drivers/mount-cat.glb": {
+      "path": "/models/drivers/mount-cat.glb",
+      "sha256": "sha256:43b67968ab6cf82f4739029705fccb3bea7ab79cd12f4944bc7f398739660638",
+      "size": 1385520,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/drivers/mount-dog.glb": {
+      "path": "/models/drivers/mount-dog.glb",
+      "sha256": "sha256:08e9db436cd31a300458d74c7bc89f90bad7bbc884d3d9170c4122d3531a393d",
+      "size": 1401876,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STColumnar1.fbx": {
+      "path": "/models/trees/STColumnar1.fbx",
+      "sha256": "sha256:3ccf9823d5c49354ac6557069adb01c04c9d7a31a8d14012e1284790caaffd56",
+      "size": 132636,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STColumnar2.fbx": {
+      "path": "/models/trees/STColumnar2.fbx",
+      "sha256": "sha256:131ef0e6abdc114dfc6f8cccad619198017323b7432c3df8f96f714e607b7fd6",
+      "size": 164092,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STOak1.fbx": {
+      "path": "/models/trees/STOak1.fbx",
+      "sha256": "sha256:740c9f04a4e4ac3770a97d3f32c27b31c3f8fa5aba129a6f72a46ed542e117c7",
+      "size": 111180,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STOak2.fbx": {
+      "path": "/models/trees/STOak2.fbx",
+      "sha256": "sha256:98e392a8eb9ba610f8d0460d6c93c673561dbc10cc443d49113819350f97ed79",
+      "size": 126556,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STOak3.fbx": {
+      "path": "/models/trees/STOak3.fbx",
+      "sha256": "sha256:a2396e015081129198bcf4809784fb3bf74035b438fb80173dc0baac8914ba91",
+      "size": 120364,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STPine1.fbx": {
+      "path": "/models/trees/STPine1.fbx",
+      "sha256": "sha256:61c08f687acbd3a29487411b404e89101a1dd44dfc61430a816cfce6731f05ce",
+      "size": 78780,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STPine2.fbx": {
+      "path": "/models/trees/STPine2.fbx",
+      "sha256": "sha256:bdc995b7582c5569486700c83b8896839ddb00fa0780a9332c6f08a68b85ce92",
+      "size": 77900,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STPine3.fbx": {
+      "path": "/models/trees/STPine3.fbx",
+      "sha256": "sha256:48e5307f133cb16f8323bc16cb8551394d3d52e90ec73459dae60ae67b3f5ded",
+      "size": 82540,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STSwiggly1.fbx": {
+      "path": "/models/trees/STSwiggly1.fbx",
+      "sha256": "sha256:c4c5453609cf407936457d71993775a498615af5ea9c2f26c4976b47ada80c13",
+      "size": 230092,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STSwiggly2.fbx": {
+      "path": "/models/trees/STSwiggly2.fbx",
+      "sha256": "sha256:d1150f98c62f318331ee039c270b96053bdc596c869af32a991db3a5f5265c17",
+      "size": 230956,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STWillow1.fbx": {
+      "path": "/models/trees/STWillow1.fbx",
+      "sha256": "sha256:e85552f0e5e760dc0f912501aaaeb865938d1f05e2d682622237a96b44001f4d",
+      "size": 95148,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/STWillow2.fbx": {
+      "path": "/models/trees/STWillow2.fbx",
+      "sha256": "sha256:cf0fe58be9fc5228b2bafb07973b633976e8466272511feb0154429beee4ac93",
+      "size": 137068,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/trees/Textures/STAltLeafTexture.png": {
+      "path": "/models/trees/Textures/STAltLeafTexture.png",
+      "sha256": "sha256:79d868e5409277ffeb554c91a7cffe8aff62a949634e44b02126a1469d13da10",
+      "size": 73596,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STColumnarTrunkTexture.png": {
+      "path": "/models/trees/Textures/STColumnarTrunkTexture.png",
+      "sha256": "sha256:8f95f86a2373a33e6bbe7ad8830a09241a748e95bb55b06803134693ca631826",
+      "size": 310090,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STLeafTexture1.png": {
+      "path": "/models/trees/Textures/STLeafTexture1.png",
+      "sha256": "sha256:0424a6abab7ac8b654f25ddc5cc7a31baf963ce21dc23de45d33d4d86aa9c5b6",
+      "size": 21123,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STLeafTexture2.png": {
+      "path": "/models/trees/Textures/STLeafTexture2.png",
+      "sha256": "sha256:8b674df1d22fd190d4245303b810df34dea24ed5fe0781ebca99767e6e00d83d",
+      "size": 38007,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STOakLeafTexture.png": {
+      "path": "/models/trees/Textures/STOakLeafTexture.png",
+      "sha256": "sha256:595800192ecbecf2dd41bf8e5549a1b17002679db1e9693d4fdc191e2713b70e",
+      "size": 47420,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STOakLeafTexture1.png": {
+      "path": "/models/trees/Textures/STOakLeafTexture1.png",
+      "sha256": "sha256:3dcddf71b199ce3abbe315d4669c5234f0eb79983cb7e413d8ea63392a663377",
+      "size": 178011,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STOakTrunkTexture.png": {
+      "path": "/models/trees/Textures/STOakTrunkTexture.png",
+      "sha256": "sha256:00cf018872c9ba8aadce78bb42407a3d4ec7a005d5c245cdd28cb9a8d172304e",
+      "size": 1772777,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STPineLeafTexture.png": {
+      "path": "/models/trees/Textures/STPineLeafTexture.png",
+      "sha256": "sha256:0696b11f2a8ecfacc875e962a9ec1a034cfb6b3186cfe0d89f7862e1b00f9c7d",
+      "size": 24323,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STPineLeafTextureALT.png": {
+      "path": "/models/trees/Textures/STPineLeafTextureALT.png",
+      "sha256": "sha256:e210099e9e3df8bbe401f98b24d4dbefad6b7db0a207d45f7400a7fe2fba28b8",
+      "size": 131334,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STPineTrunkTexture.png": {
+      "path": "/models/trees/Textures/STPineTrunkTexture.png",
+      "sha256": "sha256:af6b15de725c0fdede56d2b3c8736be8f59bb57843c2cdf3b99aa7203c3c1341",
+      "size": 479056,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STSwigglyTrunkTexture.png": {
+      "path": "/models/trees/Textures/STSwigglyTrunkTexture.png",
+      "sha256": "sha256:6262ecda8b67272e679f38bf91e592fe89ff8801c3ef7dce32b8e2b5ec5135c5",
+      "size": 549879,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STWillowLeafTexture.png": {
+      "path": "/models/trees/Textures/STWillowLeafTexture.png",
+      "sha256": "sha256:809d21f0946b053fb096221a14ba0cf656c461a5b36229e6185c6723599286f4",
+      "size": 121323,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/trees/Textures/STWillowTrunkTexture.png": {
+      "path": "/models/trees/Textures/STWillowTrunkTexture.png",
+      "sha256": "sha256:8e56ec902e87aaef89040d48094931fd5cc59ee22afc6bbc4cb401d10921d420",
+      "size": 1158403,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/racing/bannerTowerGreen.glb": {
+      "path": "/models/racing/bannerTowerGreen.glb",
+      "sha256": "sha256:784d3dd3401c461aafa8fc85c7fa1be6e9b41404f7bdb3f4940b007a0a9e3854",
+      "size": 34000,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/bannerTowerRed.glb": {
+      "path": "/models/racing/bannerTowerRed.glb",
+      "sha256": "sha256:16b22cccce7d97bf6f8c8333a0048cd14f986d32ae7115aa38107bb78ebfeea2",
+      "size": 33992,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/billboardLow.glb": {
+      "path": "/models/racing/billboardLow.glb",
+      "sha256": "sha256:aa72f9a42d033c39509d395f5b44ff22ba63cf45ede96e15a18c26faebc09a9f",
+      "size": 14528,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/flagCheckers.glb": {
+      "path": "/models/racing/flagCheckers.glb",
+      "sha256": "sha256:2feb99a4974fc82f90b43436421feb0874c074d4ea685d9673c6803429fd32ba",
+      "size": 15188,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/lightPostLarge.glb": {
+      "path": "/models/racing/lightPostLarge.glb",
+      "sha256": "sha256:f41b4599752cf82ad87c8626396a36517d36db41a52ab33084a8b7de7d13f064",
+      "size": 23536,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/pylon.glb": {
+      "path": "/models/racing/pylon.glb",
+      "sha256": "sha256:d554671f5ab372cef0e1083b83dc270c03f32bfa0dbc3978c40206faf5608b89",
+      "size": 8088,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Bark_DeadTree.png": {
+      "path": "/models/nature-mega/Bark_DeadTree.png",
+      "sha256": "sha256:205807e9689eb1bab8c775b401875249147fec690b7fc812ec65118d0cdf06f5",
+      "size": 254493,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Bark_DeadTree_Normal.png": {
+      "path": "/models/nature-mega/Bark_DeadTree_Normal.png",
+      "sha256": "sha256:cdae5b3d483f47dc3a7cacd54f1c19dd6075fd3aaf665695683f2ac9ed307979",
+      "size": 371392,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Bark_NormalTree.png": {
+      "path": "/models/nature-mega/Bark_NormalTree.png",
+      "sha256": "sha256:9cb8afa1a1394c09c220dd64dd9b1a73e4e05194bc3176baecbfeaf313baed5c",
+      "size": 243837,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Bark_NormalTree_Normal.png": {
+      "path": "/models/nature-mega/Bark_NormalTree_Normal.png",
+      "sha256": "sha256:ac01ae169adb86db9665c6e78429b8b463da1adcdfb83c4d65c0af6b1fef6789",
+      "size": 285976,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Bark_TwistedTree.png": {
+      "path": "/models/nature-mega/Bark_TwistedTree.png",
+      "sha256": "sha256:88e4bc05901fbf7677e206e695c71966690d94d156b861b09387d4191fcc84ea",
+      "size": 280162,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Bark_TwistedTree_Normal.png": {
+      "path": "/models/nature-mega/Bark_TwistedTree_Normal.png",
+      "sha256": "sha256:cdae5b3d483f47dc3a7cacd54f1c19dd6075fd3aaf665695683f2ac9ed307979",
+      "size": 371392,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Bush_Common.bin": {
+      "path": "/models/nature-mega/Bush_Common.bin",
+      "sha256": "sha256:a5e1a773c8ba78fd9c05a8b342131eba4879302a8fddd2c5186cab9ee1ef4966",
+      "size": 91800,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Bush_Common.gltf": {
+      "path": "/models/nature-mega/Bush_Common.gltf",
+      "sha256": "sha256:77811fca92610cb254713d3d49d5029ab6cf13050c3afb61aa942786a7b2ca90",
+      "size": 2101,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Bush_Common_Flowers.bin": {
+      "path": "/models/nature-mega/Bush_Common_Flowers.bin",
+      "sha256": "sha256:15f56a013afe0eecaded0eb97fd8f323305af11e1f0f7bb9b68472ec4cdc20d5",
+      "size": 128928,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Bush_Common_Flowers.gltf": {
+      "path": "/models/nature-mega/Bush_Common_Flowers.gltf",
+      "sha256": "sha256:08768c680e3abeafd25858c9d3f369bcb7eed014661d3b6825a397f2a6a3deea",
+      "size": 3654,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Clover_1.bin": {
+      "path": "/models/nature-mega/Clover_1.bin",
+      "sha256": "sha256:788fabaffc3f8f2825ad88399bd4725d8bc397225d93d00926c3223fdee9516b",
+      "size": 12956,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Clover_1.gltf": {
+      "path": "/models/nature-mega/Clover_1.gltf",
+      "sha256": "sha256:05fe48cdf1f3db879371a6ba0d843fcd407667b7680def5716c9f286efe0306b",
+      "size": 2074,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_1.bin": {
+      "path": "/models/nature-mega/CommonTree_1.bin",
+      "sha256": "sha256:9dd689e84e1aa2f5b08db8def591254d582783c73737af54ba0d89b3e549c3ae",
+      "size": 491576,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_1.gltf": {
+      "path": "/models/nature-mega/CommonTree_1.gltf",
+      "sha256": "sha256:b51cdea6545edb51d102dd6c27caafe62aa75e3c328ac8f9039f4e7bfd690bfa",
+      "size": 3869,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_2.bin": {
+      "path": "/models/nature-mega/CommonTree_2.bin",
+      "sha256": "sha256:a273d69de31a675a9d7e3eb3c43f804aef2d1b031692111b9e76eb3b0b686d0c",
+      "size": 423024,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_2.gltf": {
+      "path": "/models/nature-mega/CommonTree_2.gltf",
+      "sha256": "sha256:67160975f0ac991b4a2ffb2add4ab4037b5e9c1bef9f66dac5235fcf0ba9bd52",
+      "size": 3866,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_3.bin": {
+      "path": "/models/nature-mega/CommonTree_3.bin",
+      "sha256": "sha256:24541f46fd9553e2389aba15575f2697009226e82118ed76868284114fd12b49",
+      "size": 296984,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_3.gltf": {
+      "path": "/models/nature-mega/CommonTree_3.gltf",
+      "sha256": "sha256:17c6537aa8042bb7255fbb501bf7aeb2b6db87c16766f794f9c37be3ce70c976",
+      "size": 3864,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_4.bin": {
+      "path": "/models/nature-mega/CommonTree_4.bin",
+      "sha256": "sha256:4fa52cc5bb9aa42d5ce1eee6cffca0f0a7f25dd07fe4431e371548e89bc30233",
+      "size": 307596,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_4.gltf": {
+      "path": "/models/nature-mega/CommonTree_4.gltf",
+      "sha256": "sha256:ddf0e8837705702871d3f03de8cf7aeed61ad4bf8ee92052b6f95bdd771297b6",
+      "size": 3865,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_5.bin": {
+      "path": "/models/nature-mega/CommonTree_5.bin",
+      "sha256": "sha256:0e617612d50e6bb2ca3c64338383f8938ce9e04d55b548ff11cec7a7b7d8f072",
+      "size": 252996,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/CommonTree_5.gltf": {
+      "path": "/models/nature-mega/CommonTree_5.gltf",
+      "sha256": "sha256:fb7061f2bf9fe850870b056431f8f66cd8fdeb443c90695c5efbcf1fe6876d53",
+      "size": 3860,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/DeadTree_1.bin": {
+      "path": "/models/nature-mega/DeadTree_1.bin",
+      "sha256": "sha256:d623cfc5199a732cc988175fad149e8afcb84516df01a8dc1e378844019f408c",
+      "size": 422744,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/DeadTree_1.gltf": {
+      "path": "/models/nature-mega/DeadTree_1.gltf",
+      "sha256": "sha256:b7ca9e90cbd8e8e3b3b17fd9c8fd57184ebf4986ff433ee3f2212f37f3114469",
+      "size": 2206,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/DeadTree_2.bin": {
+      "path": "/models/nature-mega/DeadTree_2.bin",
+      "sha256": "sha256:de7861981fa7ff6faafc30a705e49b45c315a718747e0ae08dc5acb34eedea10",
+      "size": 453824,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/DeadTree_2.gltf": {
+      "path": "/models/nature-mega/DeadTree_2.gltf",
+      "sha256": "sha256:5cbff9f1277e905eaf8e40d9028fa80b0d6b635aa0677076ffa81fcf377ffabf",
+      "size": 2213,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Fern_1.bin": {
+      "path": "/models/nature-mega/Fern_1.bin",
+      "sha256": "sha256:5e92b87a27f81a69fe15347a533df3c77d567b48298dceeef43168ccb7c22853",
+      "size": 11448,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Fern_1.gltf": {
+      "path": "/models/nature-mega/Fern_1.gltf",
+      "sha256": "sha256:d41915cffe9dbbde1ae88be381eb9c60f7caa2274511436cc78fe4de627468ab",
+      "size": 2058,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flower_3_Group.bin": {
+      "path": "/models/nature-mega/Flower_3_Group.bin",
+      "sha256": "sha256:5ab387dd3d6fe181df3af4eeac4df85533e4c27e77545ae39a61e0c2aaaab248",
+      "size": 27772,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flower_3_Group.gltf": {
+      "path": "/models/nature-mega/Flower_3_Group.gltf",
+      "sha256": "sha256:4df1612371982c543f930d6b213967372e0d459622d7eff7fc2ed1ddbfaa3b6c",
+      "size": 3629,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flower_3_Single.bin": {
+      "path": "/models/nature-mega/Flower_3_Single.bin",
+      "sha256": "sha256:88416b839c0d208040a1bd5b52984f7e927232356dfe9e8faec48838defac654",
+      "size": 10792,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flower_3_Single.gltf": {
+      "path": "/models/nature-mega/Flower_3_Single.gltf",
+      "sha256": "sha256:26c33edf26f0913947977109fefa2367095a854541a731dfecfd64263b7db2bc",
+      "size": 3632,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flower_4_Group.bin": {
+      "path": "/models/nature-mega/Flower_4_Group.bin",
+      "sha256": "sha256:3ac30b4c9eaa5078a17c061aa29e2e9618cc9eb58cb6d5d2ab0c07fa0b851ae1",
+      "size": 62220,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flower_4_Group.gltf": {
+      "path": "/models/nature-mega/Flower_4_Group.gltf",
+      "sha256": "sha256:69ead56b36b50f06a0cf18380797fce7434302e9b2da7bf68a85014b993c6134",
+      "size": 3645,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Flowers.png": {
+      "path": "/models/nature-mega/Flowers.png",
+      "sha256": "sha256:6c8f7517a687c0249e24adc672fa02f28af6242c770444c49dfcc4159c941a61",
+      "size": 184165,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Grass.png": {
+      "path": "/models/nature-mega/Grass.png",
+      "sha256": "sha256:02f5e5562427b6739d36562c42e38ffaa1faa7ef62de45d2ba48ae29cdd0f709",
+      "size": 31868,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Grass_Common_Short.bin": {
+      "path": "/models/nature-mega/Grass_Common_Short.bin",
+      "sha256": "sha256:7a0f0f7a9ac39cfa4b303bac03a6594f43e48d873b73553fa06a79e4df1271e9",
+      "size": 7052,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Grass_Common_Short.gltf": {
+      "path": "/models/nature-mega/Grass_Common_Short.gltf",
+      "sha256": "sha256:6957b50622c9e26e7296c1b47ea8653bc0d957e0a547de444e2ed96f0075a21a",
+      "size": 2023,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Grass_Common_Tall.bin": {
+      "path": "/models/nature-mega/Grass_Common_Tall.bin",
+      "sha256": "sha256:d7422b9360dd644f4095ac77a00dfa5d1f1078af71ebf18865a28ef031651379",
+      "size": 14076,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Grass_Common_Tall.gltf": {
+      "path": "/models/nature-mega/Grass_Common_Tall.gltf",
+      "sha256": "sha256:783466c838163bf7da44e10675ace3851b8c9fb83322387125df7a080b05cd70",
+      "size": 2025,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Grass_Wispy_Tall.bin": {
+      "path": "/models/nature-mega/Grass_Wispy_Tall.bin",
+      "sha256": "sha256:a46e091f39958242a96722ea331efa8d7fb055c6e24d21aea6b0ac091a7b1b66",
+      "size": 29492,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Grass_Wispy_Tall.gltf": {
+      "path": "/models/nature-mega/Grass_Wispy_Tall.gltf",
+      "sha256": "sha256:a05e3ac05e43abbdb89c5b61134e367c7d33e285ff8d2a6e0a40180cb335af0b",
+      "size": 2023,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/LICENSE-quaternius.txt": {
+      "path": "/models/nature-mega/LICENSE-quaternius.txt",
+      "sha256": "sha256:120710e542c3ebaf83856c4eb55b4a1e680593b39302eba7fdc5d942dfe78c58",
+      "size": 852,
+      "assetType": "license",
+      "groupId": "licenses"
+    },
+    "assets/models/nature-mega/Leaf_Pine_C.png": {
+      "path": "/models/nature-mega/Leaf_Pine_C.png",
+      "sha256": "sha256:c42d27be0d4ccf2a18ca2ad90fcd124d432ac3944255ab99631616356acc83bd",
+      "size": 23331,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Leaves.png": {
+      "path": "/models/nature-mega/Leaves.png",
+      "sha256": "sha256:7362cb1a4dec94cad6db6e803fd0e55d7d86d3852b8c40ebe2f28a331a386724",
+      "size": 220781,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Leaves_NormalTree_C.png": {
+      "path": "/models/nature-mega/Leaves_NormalTree_C.png",
+      "sha256": "sha256:918d20b4f1920da485a586170515c9f5d60c17ce452ed35209cf9bfdf586a28b",
+      "size": 69515,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Leaves_TwistedTree_C.png": {
+      "path": "/models/nature-mega/Leaves_TwistedTree_C.png",
+      "sha256": "sha256:a2439474ae42a031233a9a6c7b138342727f5729d75e355531e1e82931235878",
+      "size": 60705,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Mushroom_Common.bin": {
+      "path": "/models/nature-mega/Mushroom_Common.bin",
+      "sha256": "sha256:e4cee9f2570505a172990a2754d52ed5775a4d75857a832fffa1b573e38a4051",
+      "size": 23040,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Mushroom_Common.gltf": {
+      "path": "/models/nature-mega/Mushroom_Common.gltf",
+      "sha256": "sha256:2088b39d92f2f6331f45e59a048d02814dcd8b22767b024f4d220143bc8339f4",
+      "size": 1822,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Mushroom_Laetiporus.bin": {
+      "path": "/models/nature-mega/Mushroom_Laetiporus.bin",
+      "sha256": "sha256:14f4835745947e7088bf706fbbbfde6b800f89bebf36122f40582fc8d45bb1ae",
+      "size": 77088,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Mushroom_Laetiporus.gltf": {
+      "path": "/models/nature-mega/Mushroom_Laetiporus.gltf",
+      "sha256": "sha256:88d264df9da6b0408ec276c36ae744ae79813046ba2938f03ed0837778f66fc9",
+      "size": 1833,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Mushrooms.png": {
+      "path": "/models/nature-mega/Mushrooms.png",
+      "sha256": "sha256:8d6d0fc73b741f5c1dbb058036b1512f8937039c55fd72c5906ce35ba1cddc88",
+      "size": 344478,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/PathRocks_Diffuse.png": {
+      "path": "/models/nature-mega/PathRocks_Diffuse.png",
+      "sha256": "sha256:d56300af75681d0976b4c710101bf225ed4cc8e0577168135942a1cd1517822e",
+      "size": 279008,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/Pebble_Round_1.bin": {
+      "path": "/models/nature-mega/Pebble_Round_1.bin",
+      "sha256": "sha256:f3dacef3243ccaaad7df2beb5c72574a38fb3eae45357e1b5e2b40200d51c375",
+      "size": 10160,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pebble_Round_1.gltf": {
+      "path": "/models/nature-mega/Pebble_Round_1.gltf",
+      "sha256": "sha256:9f6261c81134915e73cf35eb4e37076238fd1e79434515ac686d15cbd1f779ab",
+      "size": 1850,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pebble_Round_2.bin": {
+      "path": "/models/nature-mega/Pebble_Round_2.bin",
+      "sha256": "sha256:1bfde4a0934efd627c559a93d7ec28614b029efc48ce92c86060a6284ea911a9",
+      "size": 7468,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pebble_Round_2.gltf": {
+      "path": "/models/nature-mega/Pebble_Round_2.gltf",
+      "sha256": "sha256:d840c072326701dd5b6c884871948b67cb38e7d10d28773c89ee2ae89da810eb",
+      "size": 1848,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pebble_Square_1.bin": {
+      "path": "/models/nature-mega/Pebble_Square_1.bin",
+      "sha256": "sha256:dcb3711eff865af8317c9f05ff7280c3187e813350b0f438bd013d70ba08ac59",
+      "size": 7536,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pebble_Square_1.gltf": {
+      "path": "/models/nature-mega/Pebble_Square_1.gltf",
+      "sha256": "sha256:c8a4226bfc4f026a06774afbdefc860633eab2b3fe750f637cab89db9a6cfdef",
+      "size": 1850,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_1.bin": {
+      "path": "/models/nature-mega/Pine_1.bin",
+      "sha256": "sha256:0cc0900d156359cab7028d87cd5d8897fbcb0479ddf1ddf524d5462c11e17af2",
+      "size": 275492,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_1.gltf": {
+      "path": "/models/nature-mega/Pine_1.gltf",
+      "sha256": "sha256:adc85a72e6f46f71317ca5f7630876bfb207f687427bc9e37cd97ec4af5f2cbc",
+      "size": 3832,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_2.bin": {
+      "path": "/models/nature-mega/Pine_2.bin",
+      "sha256": "sha256:5ba81ed2b131243bf02f5fb18e278083205ce16b0f30c364ccbe9355e7637c60",
+      "size": 258336,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_2.gltf": {
+      "path": "/models/nature-mega/Pine_2.gltf",
+      "sha256": "sha256:57bd4732170b6c7e51bcf78fe5adaabf142f95a50378d8d3051d1f20a04d3c2f",
+      "size": 3833,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_3.bin": {
+      "path": "/models/nature-mega/Pine_3.bin",
+      "sha256": "sha256:73edd69d7e789b12bfa32ab202c62d74ae98f0bba67975205211bf51906d8c82",
+      "size": 345288,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_3.gltf": {
+      "path": "/models/nature-mega/Pine_3.gltf",
+      "sha256": "sha256:54c72a4d614f053dd4b3d4404076a361de6085ec6a34560e42a76d7e79d89830",
+      "size": 3827,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_4.bin": {
+      "path": "/models/nature-mega/Pine_4.bin",
+      "sha256": "sha256:0a04c88f619924d9d4df10281e994da9d8e429c1a19fae2086ed6f1ebd1ba88a",
+      "size": 254844,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Pine_4.gltf": {
+      "path": "/models/nature-mega/Pine_4.gltf",
+      "sha256": "sha256:d8978cfd5a29a22446b9277f1789f44c3f953fb6e29adb625a8f61c3dd032952",
+      "size": 3831,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Plant_1_Big.bin": {
+      "path": "/models/nature-mega/Plant_1_Big.bin",
+      "sha256": "sha256:aed5d27bb5a06e0e174d927e6c9850d8567f1b72820d2150323ca9374c3336bc",
+      "size": 16560,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Plant_1_Big.gltf": {
+      "path": "/models/nature-mega/Plant_1_Big.gltf",
+      "sha256": "sha256:8c22e28d1ad79f3967c0022265b1d09319a3d82cbf14238de0cc77b5fe7e370a",
+      "size": 2075,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Plant_7.bin": {
+      "path": "/models/nature-mega/Plant_7.bin",
+      "sha256": "sha256:7b2b78dade4459c7c8c683b6e8b860ed87e6e4f799e58c296c57d47964cedd61",
+      "size": 2016,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Plant_7.gltf": {
+      "path": "/models/nature-mega/Plant_7.gltf",
+      "sha256": "sha256:04d5562bdfc4b0709f0030a65d1ddce90373c8e9a4dd3b15eb7acc28cd96b7a2",
+      "size": 1844,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Plant_7_Big.bin": {
+      "path": "/models/nature-mega/Plant_7_Big.bin",
+      "sha256": "sha256:745e7dd5c8adde53b2305db4e7698a942a4f8e36f97a83ebd6eb05dde6633808",
+      "size": 4704,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Plant_7_Big.gltf": {
+      "path": "/models/nature-mega/Plant_7_Big.gltf",
+      "sha256": "sha256:279b54d91b66f303fdef76437c3a0b0ec5ba90d4fc9244e87f8b11ee7f304eb3",
+      "size": 1857,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rock_Medium_1.bin": {
+      "path": "/models/nature-mega/Rock_Medium_1.bin",
+      "sha256": "sha256:ea79527d4c2b3bdb7a28bf589bf0c1fd96d192a4d0738636753911dd58681e99",
+      "size": 13284,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rock_Medium_1.gltf": {
+      "path": "/models/nature-mega/Rock_Medium_1.gltf",
+      "sha256": "sha256:5d1ab1fa03218f4a908728ed0eabe6486344a7e4f510b0d3d6f837fd1d011bd8",
+      "size": 1831,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rock_Medium_2.bin": {
+      "path": "/models/nature-mega/Rock_Medium_2.bin",
+      "sha256": "sha256:76b60bf8349f71abdb0ed462b3223d93c2dcabdfb5754bc132e18b021cc6c805",
+      "size": 9432,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rock_Medium_2.gltf": {
+      "path": "/models/nature-mega/Rock_Medium_2.gltf",
+      "sha256": "sha256:fac2d05a05f2d0d2098de59c09b58f42cc875c9caca4fd4c4bd57f3d36e7b12e",
+      "size": 1825,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rock_Medium_3.bin": {
+      "path": "/models/nature-mega/Rock_Medium_3.bin",
+      "sha256": "sha256:63f94bce2d3fb3fe25b2d6c843a828b1bec76855dbaac93fcf5d43582309caad",
+      "size": 20124,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rock_Medium_3.gltf": {
+      "path": "/models/nature-mega/Rock_Medium_3.gltf",
+      "sha256": "sha256:9a575b911372cf91693aa3a56aea8137ec2251c2b99fb34a31272ee64503047f",
+      "size": 1832,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/Rocks_Diffuse.png": {
+      "path": "/models/nature-mega/Rocks_Diffuse.png",
+      "sha256": "sha256:69aa0299bf8ef4643a0ecfeb934bb11997618beafd16820808492bb793ae54a1",
+      "size": 319375,
+      "assetType": "texture",
+      "groupId": "textures"
+    },
+    "assets/models/nature-mega/TwistedTree_1.bin": {
+      "path": "/models/nature-mega/TwistedTree_1.bin",
+      "sha256": "sha256:58e4c16c16e0a71051af76a37be0641ea8f7089652687f957383d3c4bd24723b",
+      "size": 732456,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_1.gltf": {
+      "path": "/models/nature-mega/TwistedTree_1.gltf",
+      "sha256": "sha256:8544b084e1fadfbec981e964ce27463f50c39c460513e0d3442160880c5908a7",
+      "size": 3819,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_2.bin": {
+      "path": "/models/nature-mega/TwistedTree_2.bin",
+      "sha256": "sha256:968895bfe950e40a2a0ba82c5a7f67571a5959629ec03ad23076990280386d69",
+      "size": 698340,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_2.gltf": {
+      "path": "/models/nature-mega/TwistedTree_2.gltf",
+      "sha256": "sha256:7d57307e4ba817e807d84cf8020693ed31a82297593cca32e1780cfcdc6397c2",
+      "size": 3815,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_3.bin": {
+      "path": "/models/nature-mega/TwistedTree_3.bin",
+      "sha256": "sha256:04ad394055b72a3d3717d8e3617ae733ea155580330d94d7387238928755eaca",
+      "size": 771176,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_3.gltf": {
+      "path": "/models/nature-mega/TwistedTree_3.gltf",
+      "sha256": "sha256:c719e6f2f26bb5f4a32f92194b71f432e2444870cb0f3b41989e05c7ad3b9ecd",
+      "size": 3817,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_4.bin": {
+      "path": "/models/nature-mega/TwistedTree_4.bin",
+      "sha256": "sha256:4a256031f3a8da2e80dab0b92a0a3d7c7d43a2cc9c19f8fe9aec1f651d2eb6ef",
+      "size": 757248,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/nature-mega/TwistedTree_4.gltf": {
+      "path": "/models/nature-mega/TwistedTree_4.gltf",
+      "sha256": "sha256:9d39f221d991b50b2ac92089ff7db573717d4eaf756218d30b93c5e961093884",
+      "size": 3817,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/raceCarRed.glb": {
+      "path": "/models/racing/raceCarRed.glb",
+      "sha256": "sha256:1098f37bd5bfad5e6d46266b57f146e0f1f8ea96193df03653966d58f0692b3c",
+      "size": 106064,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/raceCarWhite.glb": {
+      "path": "/models/racing/raceCarWhite.glb",
+      "sha256": "sha256:b1e50959852ec6f91070f802edd1be42896b2c87fbacfebab72f6e1017832cd0",
+      "size": 105864,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/raceCarOrange.glb": {
+      "path": "/models/racing/raceCarOrange.glb",
+      "sha256": "sha256:3f7d799e54e0f64c846db3764f04ccfcddfbfe48d7d59f366495d4585a35a980",
+      "size": 106068,
+      "assetType": "model",
+      "groupId": "models"
+    },
+    "assets/models/racing/raceCarGreen.glb": {
+      "path": "/models/racing/raceCarGreen.glb",
+      "sha256": "sha256:9d5fe01fb3dd1cc656238a669a79764aeaa45cecbd36cbd7321a38ec04b2cb55",
+      "size": 106068,
+      "assetType": "model",
+      "groupId": "models"
+    }
+  }
+}
