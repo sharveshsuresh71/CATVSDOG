@@ -5,6 +5,7 @@ export const GAME_MODES = [
   { id: 'cat-vs-dog', label: 'mode.catVsDog' },
   { id: 'elimination', label: 'mode.elimination' },
   { id: 'practice', label: 'mode.practice' },
+  { id: 'coop', label: 'mode.coop' },
 ] as const
 
 export type GameMode = (typeof GAME_MODES)[number]['id']

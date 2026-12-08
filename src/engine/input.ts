@@ -6,7 +6,7 @@
  * Gamepad: RT throttle, LT brake, left stick steer, RB/LB drift, X item, Y nitro.
  * Touch: on-screen stick + buttons call `setTouchSteer()` / `setTouchButton()`.
  */
-export type Action = 'accelerate' | 'brake' | 'drift' | 'nitro' | 'item' | 'power' | 'pause' | 'confirm' | 'back' | 'lookBack'
+export type Action = 'accelerate' | 'brake' | 'drift' | 'nitro' | 'item' | 'power' | 'ultimate' | 'emote' | 'pause' | 'confirm' | 'back' | 'lookBack'
 export type InputMethod = 'keyboard' | 'gamepad' | 'touch'
 
 const KEY_BINDINGS: Record<Action, string[]> = {
@@ -14,8 +14,10 @@ const KEY_BINDINGS: Record<Action, string[]> = {
   brake: ['KeyS', 'ArrowDown', 'KeyK'],
   drift: ['Space'],
   nitro: ['ShiftLeft', 'ShiftRight', 'KeyN', 'KeyR'],
-  item: ['KeyE', 'KeyF'],
+  item: ['KeyE'],
   power: ['KeyQ'],
+  ultimate: ['KeyF'],
+  emote: ['KeyX', 'KeyG'],
   pause: ['Escape', 'KeyP'],
   confirm: ['Enter', 'NumpadEnter'],
   // Menus handle Escape/Backspace through DOM keydown; `back` is the gamepad B button.
@@ -31,6 +33,8 @@ const PAD_BINDINGS: Record<Action, number[]> = {
   nitro: [3],
   item: [2],
   power: [1],
+  ultimate: [10],
+  emote: [12],
   pause: [9],
   confirm: [0],
   back: [1],
@@ -64,7 +68,7 @@ export class Input {
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
       const aliases: Record<string, string> = {
         w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD', i: 'KeyI', j: 'KeyJ', k: 'KeyK', l: 'KeyL',
-        n: 'KeyN', e: 'KeyE', f: 'KeyF', c: 'KeyC', p: 'KeyP', ' ': 'Space', Shift: 'ShiftLeft',
+        n: 'KeyN', e: 'KeyE', f: 'KeyF', q: 'KeyQ', x: 'KeyX', g: 'KeyG', c: 'KeyC', p: 'KeyP', ' ': 'Space', Shift: 'ShiftLeft',
         ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight',
         Escape: 'Escape', Enter: 'Enter', Backspace: 'Backspace',
       }

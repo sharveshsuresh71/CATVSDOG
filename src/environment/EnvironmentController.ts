@@ -81,7 +81,7 @@ export class EnvironmentController {
   private readonly cloudColorStorm = new THREE.Color('#64748b')
 
   constructor(
-    private readonly scene: THREE.Scene,
+    scene: THREE.Scene,
     private readonly track: Track,
     private readonly scenery: Scenery,
     audio: Audio,
@@ -142,26 +142,31 @@ export class EnvironmentController {
             .replace(
               '#include <roughnessmap_fragment>',
               `#include <roughnessmap_fragment>
-              float puddleNoise = sin(vEnvWorldPos.x * 0.22) * cos(vEnvWorldPos.z * 0.22) + 0.5 * sin(vEnvWorldPos.x * 0.51 + vEnvWorldPos.z * 0.37);
-              float puddleMask = smoothstep(-0.15, 0.85, puddleNoise) * uWetness;
-              roughnessFactor = mix(roughnessFactor, ${isAsphalt ? '0.16' : '0.28'}, clamp(uWetness * 0.55 + puddleMask * 0.45, 0.0, 0.92));`,
+              float macroRoad = sin(vEnvWorldPos.x * 0.045) * cos(vEnvWorldPos.z * 0.045) * 0.5 + 0.5;
+              float puddleNoise = sin(vEnvWorldPos.x * 0.19) * cos(vEnvWorldPos.z * 0.19) + 0.52 * sin(vEnvWorldPos.x * 0.47 + vEnvWorldPos.z * 0.33);
+              float puddleMask = smoothstep(-0.08, 0.78, puddleNoise) * uWetness;
+              ${isAsphalt ? 'roughnessFactor = clamp(roughnessFactor + (macroRoad - 0.5) * 0.14, 0.55, 0.98);' : ''}
+              roughnessFactor = mix(roughnessFactor, ${isAsphalt ? '0.09' : '0.24'}, clamp(uWetness * 0.48 + puddleMask * 0.52, 0.0, 0.95));`,
             )
             .replace(
               '#include <color_fragment>',
               `#include <color_fragment>
-              float wetDarken = mix(1.0, ${isAsphalt ? '0.62' : '0.72'}, uWetness);
+              float roadPatch = sin(vEnvWorldPos.x * 0.032 + vEnvWorldPos.z * 0.021) * cos(vEnvWorldPos.z * 0.038 - vEnvWorldPos.x * 0.017);
+              ${isAsphalt ? 'diffuseColor.rgb *= (0.94 + roadPatch * 0.075);' : ''}
+              float wetDarken = mix(1.0, ${isAsphalt ? '0.56' : '0.70'}, uWetness);
               diffuseColor.rgb *= wetDarken;
               ${isAsphalt ? 'float edgeSnow = 0.0;' : 'float edgeSnow = clamp(uSnowCover * 0.55, 0.0, 0.55);'}
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 0.99), edgeSnow);`,
             )
         }
-        mat.customProgramCacheKey = () => `track-weather-${isAsphalt ? 'asphalt' : 'kerb'}`
+        mat.customProgramCacheKey = () => `track-weather-v2-${isAsphalt ? 'asphalt' : 'kerb'}`
         mat.needsUpdate = true
       })
     })
 
-    // Subtle terrain snow accumulation & dampness darkening
+    // Realistic terrain: world-space macro meadow breakup, slope-based striated rock cliffs, dampness & snow
     const tMat = this.scenery.terrainMat
+    const isVolcano = this.track.trackId === 'volcano-rush'
     tMat.onBeforeCompile = shader => {
       shader.uniforms.uWetness = uniforms.uWetness
       shader.uniforms.uSnowCover = uniforms.uSnowCover
@@ -176,14 +181,30 @@ export class EnvironmentController {
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          diffuseColor.rgb *= mix(1.0, 0.76, uWetness * 0.7);
-          float flatUp = smoothstep(0.45, 0.88, vTerrWorldNorm.y);
+          // Eliminate repetitive tiling with multi-scale world-space foliage/earth variation
+          float macroA = sin(vTerrWorldPos.x * 0.028) * cos(vTerrWorldPos.z * 0.024);
+          float macroB = sin(vTerrWorldPos.x * 0.095 + vTerrWorldPos.z * 0.072);
+          float macroTone = 0.90 + macroA * 0.09 + macroB * 0.045;
+          vec3 dryGrassTint = diffuseColor.rgb * vec3(1.10, 1.02, 0.84);
+          diffuseColor.rgb = mix(diffuseColor.rgb, dryGrassTint, smoothstep(0.15, 0.85, macroA * 0.5 + 0.5) * 0.36) * macroTone;
+
+          // Automatic stratified rock cliff shading on steep hillsides
+          float slopeRock = 1.0 - smoothstep(0.58, 0.86, vTerrWorldNorm.y);
+          float strata = 0.5 + 0.5 * sin(vTerrWorldPos.y * 1.45 + sin(vTerrWorldPos.x * 0.14 + vTerrWorldPos.z * 0.12) * 2.2);
+          vec3 rockBase = ${isVolcano ? 'vec3(0.14, 0.11, 0.12)' : 'vec3(0.24, 0.25, 0.24)'};
+          vec3 rockBand = ${isVolcano ? 'vec3(0.24, 0.16, 0.14)' : 'vec3(0.36, 0.35, 0.32)'};
+          vec3 rockCol = mix(rockBase, rockBand, strata) * (0.85 + 0.22 * macroB);
+          diffuseColor.rgb = mix(diffuseColor.rgb, rockCol, slopeRock * 0.88);
+
+          // Dampness darkening & horizontal snow accumulation
+          diffuseColor.rgb *= mix(1.0, 0.72, uWetness * 0.75);
+          float flatUp = smoothstep(0.50, 0.88, vTerrWorldNorm.y);
           float snowPatch = smoothstep(-0.3, 0.65, sin(vTerrWorldPos.x * 0.08) * cos(vTerrWorldPos.z * 0.08));
           float snowAmt = clamp(uSnowCover * flatUp * (0.65 + 0.35 * snowPatch), 0.0, 0.88);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.91, 0.95, 1.0), snowAmt);`,
         )
     }
-    tMat.customProgramCacheKey = () => 'terrain-weather-v1'
+    tMat.customProgramCacheKey = () => `terrain-weather-v2-${isVolcano ? 'volc' : 'nat'}`
     tMat.needsUpdate = true
   }
 
@@ -227,8 +248,8 @@ export class EnvironmentController {
       const smp = this.track.main.at(s)
       const side = i % 2 === 0 ? 1 : -1
       const pos = smp.pos.clone().addScaledVector(smp.right, side * (WALL + 5.2 + (i % 3) * 2.5))
-      if (this.scenery.roadFieldQuery(pos.x, pos.z, 4).d < 2.2) continue
-      const y = this.scenery.hasUploadedEnvironment ? pos.y + 1.2 : this.scenery.groundHeightAt(pos.x, pos.z) + 1.2
+      if (this.scenery.roadFieldQuery(pos.x, pos.z, 4).d < 3.0) continue
+      const y = this.scenery.groundHeightAt(pos.x, pos.z) + 1.35
       const root = new THREE.Group()
       const mat = new THREE.MeshBasicMaterial({ color: bfColors[i % bfColors.length], side: THREE.DoubleSide })
       const wingL = new THREE.Mesh(bfWingGeo, mat)
@@ -262,9 +283,9 @@ export class EnvironmentController {
       const s = 45 + (i / 14) * (this.track.length - 90)
       const smp = this.track.main.at(s)
       const side = i % 2 === 0 ? 1 : -1
-      const pos = smp.pos.clone().addScaledVector(smp.right, side * (WALL + 2.9))
-      if (this.scenery.roadFieldQuery(pos.x, pos.z, 4).d < 1.8) continue
-      const y = this.scenery.hasUploadedEnvironment ? smp.pos.y : Math.max(smp.pos.y - 0.5, this.scenery.groundHeightAt(pos.x, pos.z) - 0.1)
+      const pos = smp.pos.clone().addScaledVector(smp.right, side * (WALL + 3.8))
+      if (this.scenery.roadFieldQuery(pos.x, pos.z, 4).d < 2.8) continue
+      const y = Math.min(smp.pos.y + 0.15, Math.max(smp.pos.y - 0.65, this.scenery.groundHeightAt(pos.x, pos.z) - 0.18))
       const pole = new THREE.Mesh(poleGeo, poleMat)
       pole.position.set(pos.x, y + 2.3, pos.z)
       pole.castShadow = true

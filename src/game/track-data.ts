@@ -32,12 +32,12 @@ export type TrackPalette = {
 }
 
 export const TRACK_PALETTES: Record<TrackId, TrackPalette> = {
-  'pet-city': { road: '#454b50', roadAlt: '#50565a', lane: '#e5d8ae', kerbA: '#cc3b3b', kerbB: '#e6e8ea', shoulder: '#777a78', ground: '#5c7051', groundAlt: '#707b60', accent: '#e08248', sky: '#8cb3d1', water: '#4e8396', wall: '#4a5053' },
-  'dog-park': { road: '#454b50', roadAlt: '#50565a', lane: '#e5d8ae', kerbA: '#6c805d', kerbB: '#b2b69e', shoulder: '#9c9273', ground: '#4f6e44', groundAlt: '#687852', accent: '#c68355', sky: '#8eb2ca', water: '#4b8d9c', wall: '#536447' },
-  'cat-kingdom': { road: '#303642', roadAlt: '#3e4554', lane: '#ffd966', kerbA: '#4d607d', kerbB: '#d8e0eb', shoulder: '#4b5263', ground: '#2a3731', groundAlt: '#3b4a42', accent: '#5fd4ff', sky: '#1a2847', water: '#1b4965', wall: '#3b4457' },
-  'candy-island': { road: '#59483a', roadAlt: '#6b5544', lane: '#e8d9bc', kerbA: '#b85a3a', kerbB: '#efe3d1', shoulder: '#7a654f', ground: '#38683e', groundAlt: '#4f7f48', accent: '#e88a3e', sky: '#94cbd4', water: '#3f95a6', wall: '#524438' },
-  'jungle-chaos': { road: '#524533', roadAlt: '#6b5739', lane: '#d5c890', kerbA: '#478f4f', kerbB: '#c8e079', shoulder: '#806742', ground: '#2f6b41', groundAlt: '#538e46', accent: '#f5b83d', sky: '#95cb9c', water: '#2da8ad', wall: '#325438' },
-  'volcano-rush': { road: '#35343b', roadAlt: '#4b4046', lane: '#ffbf56', kerbA: '#e84828', kerbB: '#ffc947', shoulder: '#5c3c42', ground: '#47383e', groundAlt: '#6b4742', accent: '#ff572e', sky: '#cc7b59', water: '#eb5a2d', wall: '#2e2930' },
+  'pet-city': { road: '#2b3038', roadAlt: '#363c46', lane: '#e8e2d0', kerbA: '#c42b2b', kerbB: '#e9ecef', shoulder: '#555b62', ground: '#4a5d3f', groundAlt: '#5f6c4f', accent: '#e07a38', sky: '#7ea8cc', water: '#2f687e', wall: '#3c434b' },
+  'dog-park': { road: '#2e333b', roadAlt: '#3a404a', lane: '#e4dec9', kerbA: '#4e6949', kerbB: '#dde0d6', shoulder: '#6c6656', ground: '#3e5736', groundAlt: '#576645', accent: '#c97c46', sky: '#80a8c4', water: '#2b6d80', wall: '#465242' },
+  'cat-kingdom': { road: '#1f2430', roadAlt: '#2a3142', lane: '#f7cf60', kerbA: '#3b5070', kerbB: '#d6deea', shoulder: '#343b4a', ground: '#212d28', groundAlt: '#303e37', accent: '#52cff8', sky: '#14203b', water: '#153a54', wall: '#2e3647' },
+  'candy-island': { road: '#3d342c', roadAlt: '#4a4036', lane: '#e8dcc4', kerbA: '#b24b30', kerbB: '#ece2d2', shoulder: '#615241', ground: '#325a36', groundAlt: '#486e42', accent: '#e08036', sky: '#86bfca', water: '#2c7d8f', wall: '#473c32' },
+  'jungle-chaos': { road: '#363027', roadAlt: '#443c31', lane: '#d8cca0', kerbA: '#3b7b43', kerbB: '#d2de96', shoulder: '#5e4f38', ground: '#275835', groundAlt: '#44743c', accent: '#ebb038', sky: '#88be96', water: '#1e8890', wall: '#2b4730' },
+  'volcano-rush': { road: '#24232a', roadAlt: '#322e35', lane: '#f5b44c', kerbA: '#d63e22', kerbB: '#f2c144', shoulder: '#473136', ground: '#3b2e32', groundAlt: '#593c38', accent: '#f25028', sky: '#ba6d4d', water: '#e04f22', wall: '#28242a' },
 }
 
 export type TrackLayout = {

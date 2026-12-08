@@ -2175,10 +2175,143 @@ body.touch-device .prompts {
 .pet-power{padding:10px 12px;border-radius:10px;background:rgba(255,190,80,.13);border:1px solid rgba(255,205,110,.25);color:#ffe3a2;font-size:12px}
 
 /* Character intro card, MVP badge and audience polish. */
-.intro-card{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:5;display:grid;justify-items:center;gap:4px;padding:14px 26px;border-radius:16px;background:rgba(20,16,40,.82);color:#fff;text-align:center;pointer-events:none;box-shadow:0 0 0 3px #ffd84d}
-.intro-card b{font-size:30px;letter-spacing:.04em}
-.intro-card span{font-size:14px;color:#ffe9a8;font-weight:700}
-.intro-card.play{animation:intro-card-in 2.6s ease both}
-@keyframes intro-card-in{0%{opacity:0;transform:translate(-50%,-30px) scale(.85)}12%{opacity:1;transform:translate(-50%,0) scale(1.04)}20%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0}}
+.intro-card{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:5;display:grid;justify-items:center;gap:6px;padding:14px 24px;border-radius:18px;border:3px solid var(--ink);background:rgba(24,14,44,.9);color:#fff;text-align:center;pointer-events:none;box-shadow:0 6px 0 var(--ink),0 0 0 3px #ffd84d;max-width:92vw}
+.intro-card b{font:900 30px/1.05 var(--display);letter-spacing:.03em;color:#fff}
+.intro-card .intro-motto{font:800 13px var(--body);color:#ffe9a8}
+.intro-powers{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:2px}
+.intro-powers span{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font:900 12px var(--display);border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff}
+.intro-powers .ip-pwr{background:rgba(255,196,61,.24);border-color:#ffd84d;color:#fff4c2}
+.intro-powers .ip-vfx{background:rgba(130,110,255,.28);border-color:var(--vc,#84d8ff);color:#eef8ff}
+.intro-powers .ip-emo{background:rgba(255,95,162,.28);border-color:#ff8ec0;color:#ffe6f2}
+.intro-powers kbd,.intro-keys kbd{display:inline-block;padding:1px 6px;border-radius:6px;background:#fff;color:var(--ink);font:900 11px var(--display);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.intro-keys{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;font:700 11px var(--display);color:rgba(255,255,255,.82);margin-top:1px}
+.intro-card.play{animation:intro-card-in 4.2s ease both}
+@keyframes intro-card-in{0%{opacity:0;transform:translate(-50%,-28px) scale(.86)}8%{opacity:1;transform:translate(-50%,0) scale(1.03)}14%{transform:translate(-50%,0) scale(1)}86%{opacity:1;transform:translate(-50%,0) scale(1)}100%{opacity:0;transform:translate(-50%,-10px) scale(.96)}}
 .mvp-badge{display:inline-block;margin:6px auto 0;padding:6px 16px;border-radius:999px;background:linear-gradient(90deg,#ffd84d,#ff9ec4);color:#2a1830;font-weight:900;letter-spacing:.06em;animation:mvp-pulse 1.2s ease-in-out infinite}
 @keyframes mvp-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+
+/* ─── Title Co-op button & intro controls legend ───────── */
+.btn-coop{background:linear-gradient(180deg,#5cf2dc,#20bfa8);color:var(--ink);border-color:var(--ink)}
+.btn-coop:hover{filter:brightness(1.06)}
+.title-controls-bar{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;margin:10px auto 0;padding:8px 14px;border-radius:14px;border:3px solid var(--ink);background:rgba(26,14,42,.82);color:#fff;font:800 12px var(--display);box-shadow:0 4px 0 rgba(43,22,51,.55);max-width:min(820px,94vw)}
+.title-controls-bar span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.title-controls-bar kbd{display:inline-block;padding:2px 6px;border-radius:6px;background:#fff;color:var(--ink);border:2px solid var(--ink);font:900 11px var(--display);box-shadow:0 2px 0 var(--ink)}
+.title-controls-bar .hi-power{color:#ffe680}
+.title-controls-bar .hi-vfx{color:#8be9ff}
+.title-controls-bar .hi-emote{color:#ffaad0}
+
+/* ─── Character Select: Power Card, Emote Test & 30-VFX Picker ─ */
+.pet-meta-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.tag-trait{background:#e7fff6;color:var(--ink)}
+.pet-power-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin:8px 0;border:3px solid var(--ink);border-radius:14px;background:linear-gradient(120deg,#fff7d1,#ffe6f1);box-shadow:0 3px 0 var(--ink)}
+.pet-power-card b{display:block;font:900 14px var(--display);color:var(--ink)}
+.pet-power-card small{display:block;font:700 11.5px/1.3 var(--body);color:var(--ink-2);margin-top:2px}
+.pet-power-card kbd,.vfx-head kbd{display:inline-block;padding:1px 5px;border-radius:5px;background:var(--ink);color:#fff;font:900 10.5px var(--display);margin-right:3px;vertical-align:middle}
+.btn-emote-test{flex:none;white-space:nowrap;background:linear-gradient(180deg,#ff9ec8,#ff5fa2);color:#fff;font-size:12px;padding:6px 10px;text-shadow:0 1px 0 var(--ink)}
+.btn-emote-test kbd{background:#fff;color:var(--ink);margin:0 0 0 2px}
+.stats-compact{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:6px 0 8px}
+.stats-compact .stat{margin:0}
+.vfx-picker{margin-top:8px;padding:10px;border:3px solid var(--ink);border-radius:14px;background:rgba(255,255,255,.92);box-shadow:0 3px 0 var(--ink)}
+.vfx-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font:900 12.5px var(--display);color:var(--ink)}
+.vfx-head small{font:700 10.5px var(--body);color:var(--ink-2);text-align:right}
+.vfx-reset{padding:2px 8px;border:2px solid var(--ink);border-radius:999px;background:#fff4c2;font:900 10.5px var(--display);color:var(--ink);cursor:pointer}
+.vfx-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:7px}
+.vfx-tab{padding:3px 8px;border:2px solid var(--ink);border-radius:8px;background:#f4eef7;color:var(--ink);font:800 11px var(--display);cursor:pointer;transition:transform .1s,background .12s}
+.vfx-tab:hover{background:#ffe9f3}
+.vfx-tab.on{background:var(--ink);color:#fff}
+.vfx-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:178px;overflow-y:auto;padding:2px;scrollbar-width:thin}
+.vfx-chip{display:flex;align-items:center;gap:6px;padding:5px 8px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink);font:800 11px/1.15 var(--display);text-align:left;cursor:pointer;transition:transform .1s,box-shadow .12s,background .12s}
+.vfx-chip span{font-size:14px;line-height:1;flex:none}
+.vfx-chip em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vfx-chip:hover{transform:translateY(-1px);background:#fff9eb;border-color:var(--vc,var(--ink))}
+.vfx-chip.on{background:linear-gradient(120deg,#251638,#3c2459);color:#fff;border-color:var(--vc,#ffd84d);box-shadow:0 0 0 2px var(--vc,#ffd84d)}
+
+/* ─── Clickable HUD Superpower / 30-VFX / Emote Slots ──── */
+.power-slot{pointer-events:auto;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:146px;max-width:176px;padding:6px 10px;margin-top:4px;border:3px solid var(--ink);border-radius:12px;background:rgba(30,18,48,.86);color:#fff;font-family:var(--display);text-align:left;box-shadow:0 3px 0 var(--ink);transition:transform .12s,box-shadow .15s}
+.power-slot:hover{transform:scale(1.03)}
+.power-slot:active{transform:translateY(2px)}
+.power-slot .power-name{font:900 11.5px/1.1 var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.power-slot .power-bar{display:block;height:7px;border-radius:999px;background:rgba(255,255,255,.22);border:1.5px solid rgba(255,255,255,.55);overflow:hidden}
+.power-slot .power-bar b{display:block;height:100%;width:0;transition:width .1s linear}
+.power-slot .power-key{font:800 10px var(--display);text-transform:uppercase;letter-spacing:.06em;color:rgba(255,255,255,.78)}
+.power-slot.ready{border-color:#ffd84d;box-shadow:0 3px 0 var(--ink),0 0 12px rgba(255,216,77,.55)}
+.power-slot.ready .power-key{color:#ffe985}
+.ultimate-slot.ready{border-color:#66e8ff;box-shadow:0 3px 0 var(--ink),0 0 14px rgba(102,232,255,.6)}
+.ultimate-slot.ready .power-key{color:#8cf0ff}
+.emote-slot{background:rgba(92,24,62,.86)}
+.emote-slot.ready{border-color:#ff9ec8;box-shadow:0 3px 0 var(--ink),0 0 12px rgba(255,120,185,.5)}
+.emote-slot.ready .power-key{color:#ffd1e8}
+
+/* ─── Co-op Same Wi-Fi / Room Code Lobby Modal ─────────── */
+.screen-coop{display:grid;place-items:center;background:rgba(28,14,44,.58);backdrop-filter:blur(4px);padding:16px}
+.coop-modal{width:min(760px,95vw);max-height:92vh;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:12px}
+.coop-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.coop-head .panel-title{margin:0;font-size:26px}
+.coop-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:3px solid var(--ink);border-radius:999px;background:#ece4f0;color:var(--ink);font:900 12px var(--display);box-shadow:0 2px 0 var(--ink)}
+.coop-pill.online{background:#bffcf0;color:#0b564a}
+.coop-sub{margin:0;font:700 14px/1.4 var(--body);color:var(--ink-2)}
+.coop-notice{margin:0;padding:8px 12px;border:3px solid var(--ink);border-radius:12px;background:#e6fff7;color:#0b564a;font:800 13px var(--body)}
+.coop-notice.err{background:#ffe3ea;color:#991b3b}
+.coop-name-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.coop-name-row label{display:flex;flex-direction:column;gap:4px;font:900 12px var(--display);text-transform:uppercase;letter-spacing:.06em;flex:1;min-width:180px}
+.coop-name-row input,.coop-join-row input{height:42px;padding:0 12px;border:3px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);font:900 17px var(--display);outline:none;-webkit-user-select:text;user-select:text}
+.coop-name-row input:focus,.coop-join-row input:focus{box-shadow:0 0 0 4px var(--butter)}
+.coop-submodes{display:inline-flex;border:3px solid var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 3px 0 var(--ink)}
+.coop-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.coop-box{padding:14px 16px;border:3px solid var(--ink);border-radius:16px;background:#fff;box-shadow:0 4px 0 var(--ink);display:flex;flex-direction:column;gap:8px}
+.coop-box h3{margin:0;font:900 18px var(--display);color:var(--ink)}
+.coop-box p{margin:0;font:700 13px/1.35 var(--body);color:var(--ink-2);flex:1}
+.coop-join-row{display:flex;gap:8px}
+.coop-join-row input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.12em}
+.coop-code-banner{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px 16px;padding:12px 16px;border:3px solid var(--ink);border-radius:16px;background:linear-gradient(120deg,#fff7c7,#d7fff5);box-shadow:0 4px 0 var(--ink)}
+.coop-code-banner small{display:block;font:900 10.5px var(--display);letter-spacing:.12em;color:var(--ink-2)}
+.coop-code-big{font:900 34px/1 var(--display);letter-spacing:.16em;color:var(--ink)}
+.coop-copy-btns{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.coop-urls{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;font:700 11.5px var(--body);color:var(--ink-2);border-top:2px dashed rgba(43,22,51,.18);padding-top:8px}
+.coop-urls code{padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.85);border:1.5px solid rgba(43,22,51,.25);color:var(--ink);font-size:11px;word-break:break-all;-webkit-user-select:text;user-select:text}
+.coop-roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.coop-player{display:grid;grid-template-columns:40px 1fr auto;align-items:center;gap:10px;padding:8px 10px;border:3px solid var(--ink);border-radius:14px;background:#fff;box-shadow:0 3px 0 var(--ink)}
+.coop-player.me{background:linear-gradient(90deg,#fff6c8,#ffe8f3)}
+.coop-player.off{opacity:.58;filter:grayscale(.45)}
+.coop-player-info{min-width:0}
+.coop-player-info b{display:block;font:900 14px var(--display);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coop-player-info b em{font-style:normal;font-size:11px;color:var(--pink)}
+.coop-player-info small{display:block;font:700 11.5px var(--body);color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.coop-ready-tag{padding:3px 9px;border:2px solid var(--ink);border-radius:999px;background:#f0e8f4;font:900 11px var(--display);color:var(--ink-2);white-space:nowrap}
+.coop-ready-tag.ok{background:#8ef7dc;color:#0a5244}
+.coop-pet-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border:3px solid var(--ink);border-radius:14px;background:rgba(255,255,255,.78)}
+.coop-pet-strip > span{font:900 12px var(--display);color:var(--ink);margin-right:4px}
+.coop-pet-btn{width:40px;height:40px;padding:0;border:3px solid var(--ink);border-radius:50%;background:var(--c,#fff);overflow:hidden;cursor:pointer;transition:transform .12s,box-shadow .12s;font:900 12px var(--display)}
+.coop-pet-btn img{width:100%;height:100%;object-fit:cover;display:block}
+.coop-pet-btn:hover{transform:scale(1.1)}
+.coop-pet-btn.on{transform:scale(1.14);box-shadow:0 0 0 3px #ffd84d,0 3px 0 var(--ink)}
+.coop-host-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:3px solid var(--ink);border-radius:14px;background:#fff}
+.coop-tracks{display:flex;flex-wrap:wrap;border:3px solid var(--ink);border-radius:10px;overflow:hidden}
+.coop-tracks .opt{padding:5px 9px;font-size:12px}
+.coop-wait-note{margin:0;padding:8px 12px;border:2px dashed var(--ink);border-radius:12px;background:#fff;text-align:center;font:800 13px var(--body);color:var(--ink-2)}
+.coop-stickers{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.sticker-btns{display:flex;flex-wrap:wrap;gap:5px}
+.sticker-btn{width:34px;height:34px;border:2.5px solid var(--ink);border-radius:10px;background:#fff;font-size:17px;line-height:1;cursor:pointer;box-shadow:0 2px 0 var(--ink);transition:transform .1s}
+.sticker-btn:hover{transform:translateY(-2px) scale(1.08);background:#fff7c7}
+.sticker-feed{display:flex;flex-wrap:wrap;gap:6px}
+.sticker-feed span{padding:3px 9px;border:2px solid var(--ink);border-radius:999px;background:#ffeef7;font:800 12px var(--display);color:var(--ink)}
+
+/* ─── Co-op Results Banner & Friend Tags ───────────────── */
+.coop-result-banner{width:100%;margin:4px 0 8px;padding:8px 12px;border:3px solid var(--ink);border-radius:12px;background:#e2fff9;color:#0a5244;font:900 13px/1.3 var(--display);box-shadow:0 3px 0 var(--ink)}
+.coop-result-banner.win{background:linear-gradient(100deg,#fff3a8,#8ff7df);color:var(--ink)}
+.res-table li.friend{background:linear-gradient(90deg,#e4fffa,#f0f9ff)}
+.res-table li em.friend-tag{background:#129c8a;color:#fff}
+
+/* ─── Extra Touch Controls (30-VFX & Emote) ────────────── */
+.tbtn-ultimate{background:linear-gradient(180deg,#7ee8ff,#3598ff)!important;color:#fff!important}
+.tbtn-emote{background:linear-gradient(180deg,#ffa6d1,#ff5fa2)!important;color:#fff!important}
+
+@media (max-width:760px){
+  .coop-columns,.coop-roster{grid-template-columns:1fr}
+  .coop-code-banner{grid-template-columns:1fr;text-align:center}
+  .coop-copy-btns{justify-content:center}
+  .vfx-grid{grid-template-columns:1fr}
+  .power-slot{min-width:118px;padding:4px 7px}
+  .title-controls-bar{font-size:10.5px;padding:6px 10px}
+}
+

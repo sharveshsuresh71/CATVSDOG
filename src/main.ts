@@ -16,6 +16,8 @@ import { tuning } from './game/tuning'
 import { TouchControls } from './ui/touch'
 import { Ui } from './ui/ui'
 import { mountAppShell } from './ui/app-shell'
+import { CoopClient, readRoomCodeFromUrl, type CoopRoom } from './net/coop-client'
+import { emoteProfileFor } from './game/cute-pets'
 
 const ROSTER_IDS = ['tiger', 'snowball', 'shadow', 'orangecat', 'ninjacat', 'goldenretriever', 'bulldog', 'husky', 'corgi', 'dalmatian'] as const
 const KART_IDS: KartProfileId[] = ['speed', 'monster', 'rocket', 'sports', 'legendary', 'master']
@@ -71,6 +73,9 @@ async function boot(): Promise<void> {
 
   let driverModels: DriverModels | undefined
   let loadTrackEnvironment: (trackId: TrackId) => Promise<void> = async () => undefined
+  let coop!: CoopClient
+
+  const activeVfxId = (charId = selection.characterId) => save.data.equippedVfxId || emoteProfileFor(charId).defaultVfxId
 
   const makeHooks = (): GameHooks => ({
     banner: (kind, vars) => ui.banner(kind, vars),
@@ -81,6 +86,9 @@ async function boot(): Promise<void> {
     itemReady: (kind: import('./game/config').ItemKind) => ui.itemReady(kind),
     toast: (key: string, vars?: Record<string, string | number>) => ui.toast(key, vars),
     replayEnded: () => ui.show('results'),
+    coopRaceEvent: (kind, extra) => {
+      if (coop?.inRoom) coop.sendRaceEvent(kind, extra)
+    },
     finished: (result: RaceResult) => {
       latestReward = awardRace(save, result, result.mode)
       if (championship.active && result.mode === 'championship') {
@@ -94,7 +102,7 @@ async function boot(): Promise<void> {
   })
 
   const updateDebugHook = () => {
-    ;(window as unknown as { __game: unknown }).__game = { get game() { return game }, ui, input, save }
+    ;(window as unknown as { __game: unknown }).__game = { get game() { return game }, ui, input, save, coop }
   }
 
   const createGame = (trackId: TrackId): Game => {
@@ -104,6 +112,8 @@ async function boot(): Promise<void> {
     game = new GameClass(renderer, input, audio, makeHooks(), save.data.quality, trackId, driverModels)
     game.reducedMotion = save.data.reducedMotion
     game.sensitivity = save.data.sensitivity
+    game.setEquippedVfx(save.data.equippedVfxId ?? '')
+    if (coop?.room) game.setCoopSession(coop.room, coop.clientId)
     ui.setTrackOutline(game.track.outline(4))
     updateDebugHook()
     return game
@@ -176,6 +186,33 @@ async function boot(): Promise<void> {
     ui.show('title')
   }
 
+  const beginCoopRace = async (room: CoopRoom) => {
+    const me = room.players.find(p => p.clientId === coop.clientId)
+    const charId = me?.characterId ?? selection.characterId
+    const kartId = me?.kartId ?? selection.kartId
+    const trackId = room.trackId
+    const difficulty = room.difficulty ?? 'easy'
+    await loadTrackEnvironment(TRACKS.some(t => t.id === trackId) ? trackId as TrackId : DEFAULT_TRACK)
+    if (game) game.setCoopSession(room, coop.clientId)
+    await beginRace(charId, kartId, trackId, 'coop', difficulty)
+    game?.setCoopSession(room, coop.clientId)
+  }
+
+  coop = new CoopClient({
+    onConnectionChange: connected => ui?.setCoopConnection(connected),
+    onRoomState: room => {
+      ui?.setCoopRoom(room)
+      game?.setCoopSession(room, coop.clientId)
+    },
+    onRaceStarted: room => {
+      void beginCoopRace(room)
+    },
+    onPose: pose => game?.applyRemotePose(pose),
+    onRaceEvent: ev => game?.applyRemoteEvent(ev),
+    onSticker: ev => ui?.pushCoopSticker(ev),
+    onNotice: (text, isError) => ui?.setCoopNotice(text, !!isError),
+  })
+
   ui = new Ui(document.getElementById('ui')!, i18n, save, audio, input, {
     selectMode: mode => { selection.mode = isGameMode(mode) ? mode : 'quick-race' },
     selectChanged: id => {
@@ -189,13 +226,97 @@ async function boot(): Promise<void> {
     selectTrack: id => {
       if (TRACKS.some(t => t.id === id)) ensureTrack(id as TrackId)
     },
-    startRace: (characterId, kartId, trackId, mode, difficulty) => beginRace(characterId, kartId, trackId, mode, difficulty),
+    selectVfx: vfxId => {
+      game?.setEquippedVfx(vfxId)
+      if (coop.inRoom) coop.update({ vfxId: vfxId || emoteProfileFor(selection.characterId).defaultVfxId })
+    },
+    previewEmote: () => {
+      game?.previewShowroomEmote()
+    },
+    previewVfx: vfxId => {
+      game?.previewShowroomVfx(vfxId)
+    },
+    triggerPower: () => game?.triggerPlayerPower(),
+    triggerUltimate: () => game?.triggerPlayerUltimate(),
+    triggerEmote: () => game?.triggerPlayerEmote(),
+    openCoop: prefillCode => {
+      if (prefillCode) ui.setCoopPrefillCode(prefillCode)
+      coop.connect()
+      if (coop.inRoom && coop.isHost && coop.room?.status === 'racing') {
+        coop.update({ status: 'lobby' })
+      }
+      if (game && game.mode !== 'title' && game.mode !== 'select') {
+        game.toTitle()
+      }
+    },
+    coopCreate: ({ name, subMode }) => {
+      coop.connect()
+      coop.createRoom({
+        name,
+        characterId: selection.characterId,
+        kartId: selection.kartId,
+        vfxId: activeVfxId(),
+        trackId: selection.trackId,
+        difficulty: 'easy',
+        subMode,
+      })
+    },
+    coopJoin: (code, name) => {
+      if (!code || code.length < 4) {
+        ui.setCoopNotice('Please enter a valid Room Code.', true)
+        return
+      }
+      coop.connect()
+      coop.joinRoom(code, {
+        name,
+        characterId: selection.characterId,
+        kartId: selection.kartId,
+        vfxId: activeVfxId(),
+      })
+    },
+    coopLeave: () => {
+      coop.leaveRoom()
+      game?.setCoopSession(null, coop.clientId)
+      ui.setCoopNotice('Left the room.')
+    },
+    coopToggleReady: () => {
+      const me = coop.room?.players.find(p => p.clientId === coop.clientId)
+      if (me) coop.update({ ready: !me.ready })
+    },
+    coopUpdate: patch => {
+      if (patch.characterId && !save.data.equippedVfxId) {
+        coop.update({ ...patch, vfxId: emoteProfileFor(patch.characterId).defaultVfxId })
+      } else {
+        coop.update(patch)
+      }
+    },
+    coopStart: () => coop.startRace(),
+    coopSticker: sticker => coop.sendSticker(sticker),
+    coopShareUrl: () => coop.shareUrl(),
+    coopWifiUrl: () => coop.wifiShareUrl(),
+    coopClientId: () => coop.clientId,
+    startRace: (characterId, kartId, trackId, mode, difficulty) => {
+      if (mode !== 'coop') game?.setCoopSession(null, coop.clientId)
+      void beginRace(characterId, kartId, trackId, mode, difficulty)
+    },
     backToTitle: toTitle,
     pause,
     resume,
-    restart: () => beginRace(selection.characterId, selection.kartId, selection.trackId, selection.mode),
+    restart: () => {
+      if (selection.mode === 'coop' && coop.room && coop.isHost) {
+        coop.startRace()
+      } else {
+        void beginRace(selection.characterId, selection.kartId, selection.trackId, selection.mode)
+      }
+    },
     quit: toTitle,
-    again: () => beginRace(selection.characterId, selection.kartId, selection.trackId, selection.mode),
+    again: () => {
+      if (selection.mode === 'coop' && coop.room && coop.isHost) {
+        coop.startRace()
+      } else {
+        void beginRace(selection.characterId, selection.kartId, selection.trackId, selection.mode)
+      }
+    },
     replay: () => {
       ui.show('hud')
       game?.startReplay()
@@ -226,7 +347,7 @@ async function boot(): Promise<void> {
       championship.round += 1
       championship.currentPoints = 0
       const nextTrack = championship.tracks[(championship.round - 1) % championship.tracks.length] ?? DEFAULT_TRACK
-      beginRace(selection.characterId, selection.kartId, nextTrack, 'championship')
+      void beginRace(selection.characterId, selection.kartId, nextTrack, 'championship')
     },
   })
   ui.show('boot')
@@ -349,6 +470,10 @@ async function boot(): Promise<void> {
         else if (game?.mode === 'paused' && ui.screen === 'pause') resume()
       }
       game?.step(dt)
+      if (game?.mode === 'playing' && game.raceMode === 'coop' && coop.inRoom) {
+        const snap = game.playerPoseSnapshot()
+        if (snap) coop.sendPose(snap)
+      }
       stepped = true
     },
     render: (alpha, frameSeconds) => {
@@ -366,6 +491,7 @@ async function boot(): Promise<void> {
         stepped = false
       }
     },
+    afterDraw: renderer.isSoftwareGl ? () => renderer!.waitSoftwareFrame() : undefined,
   })
   loop.start()
 
@@ -381,7 +507,16 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', unlockMusic)
   new TouchControls(document.getElementById('ui')!, input, i18n, () => ui.screen === 'hud' && game?.mode === 'playing')
   ui.setBootProgress(1)
-  window.setTimeout(() => ui.show('title'), 200)
+  const inviteCode = readRoomCodeFromUrl()
+  window.setTimeout(() => {
+    if (inviteCode) {
+      ui.setCoopPrefillCode(inviteCode)
+      coop.connect()
+      ui.show('coop')
+    } else {
+      ui.show('title')
+    }
+  }, 200)
   updateDebugHook()
 }
 

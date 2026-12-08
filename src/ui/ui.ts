@@ -9,14 +9,35 @@ import type { Hint, HudState, RaceResult } from '../game/game'
 import { formatTime, ordinalSuffix } from '../game/rules'
 import { ICON, ITEM_ICONS, PAD_GLYPH, keyCap } from './icons'
 import { CHARACTER_THEMES } from '../game/themes'
+import { ANIMAL_TRAITS, powerFor } from '../game/powers'
+import { emoteProfileFor } from '../game/cute-pets'
+import { EPIC_VFX_CATALOG, vfxById, type VfxCategory } from '../game/epic-vfx'
+import type { CoopRoom, CoopStickerEvent, CoopSubMode } from '../net/coop-client'
 
-export type Screen = 'boot' | 'title' | 'select' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results' | 'garage' | 'achievements' | 'rewards'
+export type Screen = 'boot' | 'title' | 'select' | 'coop' | 'hud' | 'pause' | 'settings' | 'leaderboard' | 'results' | 'garage' | 'achievements' | 'rewards'
 
 export type UiActions = {
   selectMode(mode: string): void
   selectChanged(id: string): void
   selectKart(id: string): void
   selectTrack(id: string): void
+  selectVfx(vfxId: string): void
+  previewEmote(): void
+  previewVfx(vfxId: string): void
+  triggerPower(): void
+  triggerUltimate(): void
+  triggerEmote(): void
+  openCoop(prefillCode?: string): void
+  coopCreate(opts: { name: string; subMode: CoopSubMode }): void
+  coopJoin(code: string, name: string): void
+  coopLeave(): void
+  coopToggleReady(): void
+  coopUpdate(patch: Partial<{ name: string; characterId: string; kartId: string; vfxId: string; trackId: string; difficulty: string; subMode: CoopSubMode }>): void
+  coopStart(): void
+  coopSticker(sticker: string): void
+  coopShareUrl(): string
+  coopWifiUrl(): string | null
+  coopClientId(): string
   startRace(characterId: string, kartId: string, trackId: string, mode: string, difficulty?: string): void
   backToTitle(): void
   pause(): void
@@ -44,11 +65,12 @@ const h = (html: string): HTMLElement => {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-const MODES = ['quick-race', 'championship', 'time-trial', 'cat-vs-dog', 'elimination', 'practice'] as const
+const MODES = ['quick-race', 'coop', 'championship', 'time-trial', 'cat-vs-dog', 'elimination', 'practice'] as const
 const CHARACTERS = ['tiger', 'snowball', 'shadow', 'orangecat', 'ninjacat', 'goldenretriever', 'bulldog', 'husky', 'corgi', 'dalmatian'] as const
 const KARTS = ['speed', 'monster', 'rocket', 'sports', 'legendary', 'master'] as const
 const TRACKS = ['pet-city', 'dog-park', 'cat-kingdom', 'candy-island', 'jungle-chaos', 'volcano-rush'] as const
 const ACHIEVEMENTS = ['first-race', 'podium', 'first-win', 'veteran', 'time-trial', 'cat-dog-rivalry', 'champion', 'level-five'] as const
+const STICKER_MAP: Record<string, string> = { wave: '👋', fire: '🔥', flag: '🏁', cat: '😺', dog: '🐶', heart: '💖', star: '⭐', zap: '⚡' }
 
 export class Ui {
   screen: Screen = 'boot'
@@ -61,6 +83,14 @@ export class Ui {
   private stage: 'mode' | 'character' | 'kart' | 'track' = 'mode'
   private selectedKart: string
   private selectedTrack: string
+  private vfxFilter: 'all' | VfxCategory = 'all'
+  private coopRoom: CoopRoom | null = null
+  private coopConnected = false
+  private coopNotice = ''
+  private coopNoticeError = false
+  private coopPrefillCode = ''
+  private coopSubMode: CoopSubMode = 'coop-team'
+  private coopFeed: string[] = []
   private previewId = ''
   private rewardSummary?: RewardSummary
   private settingsReturn: Screen = 'title'
@@ -133,11 +163,21 @@ export class Ui {
           <p class="tagline" data-i18n="game.tagline"></p>
           <nav class="menu">
             <button class="btn btn-primary btn-big" data-nav data-act="race">${ICON.flag}<span data-i18n="menu.race"></span></button>
+            <button class="btn btn-coop" data-nav data-act="open-coop"><span>🤝</span><span data-i18n="menu.coop"></span></button>
             <button class="btn" data-nav data-act="garage">${ICON.gear}<span data-i18n="garage.title"></span></button>
             <button class="btn" data-nav data-act="achievements">${ICON.trophy}<span data-i18n="achievement.title"></span></button>
             <button class="btn" data-nav data-act="leaderboard">${ICON.trophy}<span data-i18n="menu.leaderboard"></span></button>
             <button class="btn" data-nav data-act="settings">${ICON.gear}<span data-i18n="menu.settings"></span></button>
           </nav>
+          <div class="title-controls-bar" aria-label="Game controls and superpower keys">
+            <span><kbd>WASD</kbd> Drive</span>
+            <span><kbd>SPACE</kbd> Drift</span>
+            <span><kbd>SHIFT</kbd> Nitro</span>
+            <span><kbd>E</kbd> Item</span>
+            <span class="hi-power"><kbd>Q</kbd> Pet Superpower</span>
+            <span class="hi-vfx"><kbd>F</kbd> 30-VFX Ultimate</span>
+            <span class="hi-emote"><kbd>X</kbd> Cute Emote</span>
+          </div>
           <p class="best" data-best></p>
         </div>
         <footer class="prompts" data-prompts></footer>
@@ -159,6 +199,7 @@ export class Ui {
         </div>
       </section>`),
     )
+    add('coop', h(`<section><div class="panel modal coop-modal" data-coop></div></section>`))
     add(
       'hud',
       h(`<section>
@@ -174,12 +215,14 @@ export class Ui {
           <div class="itemslot" data-itemslot><div class="item-icon" data-item-icon></div></div>
           <div class="item-name" data-item-name></div>
           <div class="item-key" data-item-key></div>
-          <div class="power-slot" data-power hidden><span class="power-name" data-power-name></span><i class="power-bar"><b data-power-fill></b></i><span class="power-key" data-power-key></span></div>
+          <button type="button" class="power-slot" data-power data-act="hud-power" hidden><span class="power-name" data-power-name></span><i class="power-bar"><b data-power-fill></b></i><span class="power-key" data-power-key></span></button>
+          <button type="button" class="power-slot ultimate-slot" data-ultimate data-act="hud-ultimate" hidden><span class="power-name" data-ultimate-name></span><i class="power-bar"><b data-ultimate-fill></b></i><span class="power-key" data-ultimate-key></span></button>
+          <button type="button" class="power-slot emote-slot" data-emote data-act="hud-emote" hidden><span class="power-name" data-emote-name></span><span class="power-key" data-emote-key>X · EMOTE</span></button>
         </div>
         <button class="pausebtn" data-act="pause" data-i18n-aria="menu.pause" aria-label="pause">${ICON.pause}</button>
         <div class="hud-bl"><canvas class="minimap" data-minimap width="220" height="220"></canvas></div>
         <div class="hud-br"><b data-speed>0</b><span data-i18n="hud.speedUnit"></span></div>
-        <div class="nitro-meter"><span data-i18n="hud.nitro"></span><i><b data-nitro-fill></b></i><kbd class="nitro-keys">Shift / N / R · Y</kbd></div>
+        <div class="nitro-meter"><span data-i18n="hud.nitro"></span><i><b data-nitro-fill></b></i><kbd class="nitro-keys">Shift / N</kbd></div>
         <div class="hud-team-score" data-team-score hidden></div>
         <div class="drift" data-drift><i></i><i></i><i></i></div>
         <div class="warn" data-warn></div>
@@ -237,6 +280,12 @@ export class Ui {
         this.stage = 'mode'
         this.show('select')
         break
+      case 'open-coop':
+        this.audio.play(sfx)
+        this.actions.openCoop()
+        this.renderCoop()
+        this.show('coop')
+        break
       case 'garage':
         this.audio.play(sfx)
         this.renderGarage()
@@ -266,6 +315,12 @@ export class Ui {
         break
       case 'mode':
         this.selectedMode = el.dataset.id!
+        if (this.selectedMode === 'coop') {
+          this.actions.openCoop()
+          this.renderCoop()
+          this.show('coop')
+          break
+        }
         this.actions.selectMode(this.selectedMode)
         this.stage = 'character'
         this.previewId = this.selected
@@ -274,6 +329,99 @@ export class Ui {
         break
       case 'pick':
         this.pick(el.dataset.id!)
+        break
+      case 'preview-emote':
+        this.actions.previewEmote()
+        break
+      case 'vfx-tab':
+        this.vfxFilter = (el.dataset.cat as 'all' | VfxCategory) ?? 'all'
+        this.renderStageInfo('character', this.activeStageId() || this.selected)
+        break
+      case 'pick-vfx': {
+        const vfxId = el.dataset.id ?? ''
+        this.save.update({ equippedVfxId: vfxId || undefined })
+        this.actions.selectVfx(vfxId)
+        const target = vfxId || emoteProfileFor(this.selected).defaultVfxId
+        this.actions.previewVfx(target)
+        this.renderStageInfo('character', this.activeStageId() || this.selected)
+        break
+      }
+      case 'hud-power':
+        this.actions.triggerPower()
+        break
+      case 'hud-ultimate':
+        this.actions.triggerUltimate()
+        break
+      case 'hud-emote':
+        this.actions.triggerEmote()
+        break
+      case 'coop-create': {
+        const nameInp = this.screens.get('coop')?.querySelector<HTMLInputElement>('[data-coop-name]')
+        const nm = (nameInp?.value.trim() || this.save.data.playerName || 'HOST').slice(0, 16)
+        this.save.update({ playerName: nm })
+        this.coopNotice = ''
+        this.actions.coopCreate({ name: nm, subMode: this.coopSubMode })
+        break
+      }
+      case 'coop-join': {
+        const nameInp = this.screens.get('coop')?.querySelector<HTMLInputElement>('[data-coop-name]')
+        const codeInp = this.screens.get('coop')?.querySelector<HTMLInputElement>('[data-coop-code]')
+        const nm = (nameInp?.value.trim() || this.save.data.playerName || 'FRIEND').slice(0, 16)
+        const code = (codeInp?.value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+        this.save.update({ playerName: nm })
+        this.coopPrefillCode = code
+        this.coopNotice = ''
+        this.actions.coopJoin(code, nm)
+        break
+      }
+      case 'coop-submode': {
+        const sub = (el.dataset.sub as CoopSubMode) === 'vs-friends' ? 'vs-friends' : 'coop-team'
+        this.coopSubMode = sub
+        if (this.coopRoom) this.actions.coopUpdate({ subMode: sub })
+        else this.renderCoop()
+        break
+      }
+      case 'coop-ready':
+        this.actions.coopToggleReady()
+        break
+      case 'coop-start':
+        this.audio.play('go')
+        this.actions.coopStart()
+        break
+      case 'coop-leave':
+        this.audio.play('uiBack')
+        this.actions.coopLeave()
+        break
+      case 'coop-copy-code':
+        if (this.coopRoom) this.copyText(this.coopRoom.code, `Copied code ${this.coopRoom.code}!`)
+        break
+      case 'coop-copy-link':
+        this.copyText(this.actions.coopShareUrl(), 'Copied invite link!')
+        break
+      case 'coop-copy-wifi': {
+        const w = this.actions.coopWifiUrl()
+        if (w) this.copyText(w, 'Copied same Wi-Fi link!')
+        break
+      }
+      case 'coop-sticker':
+        if (el.dataset.sticker) this.actions.coopSticker(el.dataset.sticker)
+        break
+      case 'coop-pick-pet':
+        this.selected = el.dataset.id!
+        this.save.update({ character: this.selected })
+        this.actions.selectChanged(this.selected)
+        this.actions.coopUpdate({ characterId: this.selected })
+        this.renderCoop()
+        break
+      case 'coop-pick-track':
+        this.selectedTrack = el.dataset.id!
+        this.save.update({ equippedTrackId: this.selectedTrack })
+        this.actions.coopUpdate({ trackId: this.selectedTrack })
+        break
+      case 'coop-lobby-return':
+        this.actions.openCoop()
+        this.renderCoop()
+        this.show('coop')
         break
       case 'equip': {
         const kind = el.dataset.kind as 'kart' | 'track'
@@ -361,6 +509,9 @@ export class Ui {
         this.previewId = ''
         this.show('select')
         break
+      case 'coop':
+        this.show('title')
+        break
       case 'garage':
       case 'achievements':
         this.show('title')
@@ -381,6 +532,7 @@ export class Ui {
     if (screen === 'title') this.refreshTitle()
     if (screen === 'settings') this.refreshSettings()
     if (screen === 'select') this.renderStage()
+    if (screen === 'coop') this.renderCoop()
     if (screen === 'garage') this.renderGarage()
     if (screen === 'achievements') this.renderAchievements()
     if (screen === 'rewards' && this.rewardSummary) this.renderRewards(this.rewardSummary)
@@ -487,8 +639,8 @@ export class Ui {
     if (nextButton) nextButton.hidden = this.stage === 'mode'
     const active = this.activeStageId()
     if (this.stage === 'mode') {
-      wrap.innerHTML = MODES.map((id, i) => `<button class="card stage-card" data-nav data-act="mode" data-id="${id}" style="--c:${['#ff5fa2','#ffd84d','#6ec8ff','#a98bff','#ff874d','#4fdcb8'][i]}"><span class="card-art mode-icon">${['🏁','🏆','⏱','🐾','⚡','🎯'][i]}</span><span class="card-name">${esc(this.t(`mode.${id}`))}</span></button>`).join('')
-      info.innerHTML = `<h3 class="detail-title">${esc(this.t('stage.mode.prompt'))}</h3><p class="blurb">Choose how tough the rivals should be. Each level brings its own opponents.</p><div class="difficulty-picker" role="group" aria-label="Race difficulty">${DIFFICULTIES.map(id => {
+      wrap.innerHTML = MODES.map((id, i) => `<button class="card stage-card" data-nav data-act="mode" data-id="${id}" style="--c:${['#ff5fa2','#42f2d8','#ffd84d','#6ec8ff','#a98bff','#ff874d','#4fdcb8'][i]}"><span class="card-art mode-icon">${['🏁','🤝','🏆','⏱','🐾','⚡','🎯'][i]}</span><span class="card-name">${esc(this.t(`mode.${id}`))}</span></button>`).join('')
+      info.innerHTML = `<h3 class="detail-title">${esc(this.t('stage.mode.prompt'))}</h3><p class="blurb">Choose solo modes or <b>Co-op Friends</b> to play together on the same Wi-Fi using a Room Code.</p><div class="difficulty-picker" role="group" aria-label="Race difficulty">${DIFFICULTIES.map(id => {
         const profile = DIFFICULTY_PROFILES[id]
         const rivals = rivalsFor(id, null).slice(0, 7).map(c => esc(this.t(`char.${c.id}.name`))).join(', ')
         const on = this.difficulty === id
@@ -533,10 +685,42 @@ export class Ui {
     let detail = ''
     if (kind === 'character') {
       const c = characterById(id)
+      const pwr = powerFor(c.id)
+      const trait = ANIMAL_TRAITS[c.id]
+      const emote = emoteProfileFor(c.id)
+      const equippedId = this.save.data.equippedVfxId || emote.defaultVfxId
+      const equipped = vfxById(equippedId)
+      const list = this.vfxFilter === 'all' ? EPIC_VFX_CATALOG : EPIC_VFX_CATALOG.filter(v => v.category === this.vfxFilter)
       const bar = (key: string, v: number) => `<div class="stat"><span>${esc(this.t(key))}</span><div class="pips">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= v ? 'on' : ''}"></i>`).join('')}</div></div>`
-      detail = `<span class="tag">${esc(this.t(`char.${id}.species`))}</span><p class="blurb">${esc(this.t(`char.${id}.blurb`))}</p><p class="pet-power"><b>✨ SIGNATURE SABOTAGE:</b> ${({ tiger: 'Paw Slap', snowball: 'Thunder Burst', shadow: 'Fish Missile', orangecat: 'Bone Boomerang', ninjacat: 'Banana Trap', goldenretriever: 'Fish Missile', bulldog: 'Heavy Paw Slap', husky: 'Thunder Burst', corgi: 'Banana Trap', dalmatian: 'Bone Boomerang' } as Record<string, string>)[id] ?? 'Paw Slap'}</p>${bar('stat.speed', c.stats.speed)}${bar('stat.accel', c.stats.accel)}${bar('stat.handling', c.stats.handling)}${bar('stat.weight', c.stats.weight)}`
+      const tabs: ['all' | VfxCategory, string][] = [
+        ['all', 'All 30'],
+        ['marvel', 'Marvel'],
+        ['dc', 'DC'],
+        ['movies', 'Movies'],
+        ['series', 'Series'],
+        ['anime', 'Anime'],
+      ]
+      detail = `
+        <div class="pet-meta-row">
+          <span class="tag">${esc(this.t(`char.${id}.species`))}</span>
+          ${trait ? `<span class="tag tag-trait">${esc(trait.name)} · ${esc(trait.blurb)}</span>` : ''}
+        </div>
+        <p class="blurb">${esc(this.t(`char.${id}.blurb`))}</p>
+        <div class="pet-power-card">
+          <div><b><kbd>Q</kbd> ${esc(pwr?.name ?? 'Superpower')}</b><small>${esc(pwr?.blurb ?? '')}</small></div>
+          <button type="button" class="btn btn-small btn-emote-test" data-act="preview-emote">💖 ${esc(emote.emoteName)} (<kbd>X</kbd>)</button>
+        </div>
+        <div class="stats-compact">${bar('stat.speed', c.stats.speed)}${bar('stat.accel', c.stats.accel)}${bar('stat.handling', c.stats.handling)}${bar('stat.weight', c.stats.weight)}</div>
+        <div class="vfx-picker">
+          <div class="vfx-head">
+            <b><kbd>F</kbd> Superpower VFX: <span style="color:${esc(equipped.color)}">${equipped.icon} ${esc(equipped.name)}</span></b>
+            ${this.save.data.equippedVfxId ? `<button type="button" class="vfx-reset" data-act="pick-vfx" data-id="">Pet Default</button>` : `<small>${esc(equipped.inspiration)}</small>`}
+          </div>
+          <div class="vfx-tabs">${tabs.map(([cat, lbl]) => `<button type="button" class="vfx-tab${this.vfxFilter === cat ? ' on' : ''}" data-act="vfx-tab" data-cat="${cat}">${lbl}</button>`).join('')}</div>
+          <div class="vfx-grid">${list.map(v => `<button type="button" class="vfx-chip${v.id === equipped.id ? ' on' : ''}" data-act="pick-vfx" data-id="${v.id}" style="--vc:${v.color}" title="${esc(v.name)} (${esc(v.inspiration)}) — ${esc(v.blurb)}"><span>${v.icon}</span><em>${esc(v.name)}</em></button>`).join('')}</div>
+        </div>`
     } else detail = `<p class="blurb">${esc(this.t(`${kind}.${id}.desc`))}</p>`
-    info.innerHTML = `<div class="info-head"><h3>${esc(label)}</h3><span class="tag">AVAILABLE</span></div>${detail}`
+    info.innerHTML = `<div class="info-head"><h3>${esc(label)}</h3><span class="tag">UNLOCKED</span></div>${detail}`
   }
 
   private pick(id: string): void {
@@ -585,6 +769,162 @@ export class Ui {
   }
 
   private currentIf(screen: Screen): HTMLElement | undefined { return this.screens.get(screen) }
+
+  // ─── Co-op same Wi-Fi / room code lobby ──────────────────────────
+
+  setCoopConnection(connected: boolean): void {
+    this.coopConnected = connected
+    if (this.screen === 'coop') this.renderCoop()
+  }
+
+  setCoopRoom(room: CoopRoom | null): void {
+    this.coopRoom = room
+    if (room) this.coopSubMode = room.subMode
+    if (this.screen === 'coop') this.renderCoop()
+  }
+
+  setCoopNotice(text: string, isError = false): void {
+    this.coopNotice = text
+    this.coopNoticeError = isError
+    if (this.screen === 'coop') this.renderCoop()
+  }
+
+  setCoopPrefillCode(code: string): void {
+    this.coopPrefillCode = code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+    if (this.screen === 'coop') this.renderCoop()
+  }
+
+  pushCoopSticker(ev: CoopStickerEvent): void {
+    const emoji = STICKER_MAP[ev.sticker] ?? '✨'
+    this.coopFeed.unshift(`${emoji} ${ev.name}`)
+    if (this.coopFeed.length > 4) this.coopFeed.pop()
+    if (this.screen === 'coop') this.renderCoop()
+  }
+
+  private copyText(text: string, okMsg: string): void {
+    navigator.clipboard?.writeText(text).then(
+      () => this.setCoopNotice(okMsg, false),
+      () => this.setCoopNotice(text, false),
+    )
+  }
+
+  private renderCoop(): void {
+    const el = this.screens.get('coop')?.querySelector<HTMLElement>('[data-coop]')
+    if (!el) return
+    const myId = this.actions.coopClientId()
+    const room = this.coopRoom
+    const noticeHtml = this.coopNotice
+      ? `<p class="coop-notice${this.coopNoticeError ? ' err' : ''}">${esc(this.coopNotice)}</p>`
+      : ''
+
+    if (!room) {
+      el.innerHTML = `
+        <div class="coop-head">
+          <h2 class="panel-title">🤝 Co-op &amp; Friend Race</h2>
+          <span class="coop-pill ${this.coopConnected ? 'online' : ''}">${this.coopConnected ? '● Server Live' : '○ Connecting…'}</span>
+        </div>
+        <p class="coop-sub">Play together on the <b>same Wi-Fi</b> or share an invite link with a <b>Room Code</b>. You can also test solo by creating a room and opening a second browser tab!</p>
+        ${noticeHtml}
+        <div class="coop-name-row">
+          <label><span>Your Name</span><input type="text" maxlength="16" data-coop-name value="${esc(this.save.data.playerName)}" placeholder="PLAYER"></label>
+          <div class="coop-submodes">
+            <button type="button" class="opt${this.coopSubMode === 'coop-team' ? ' on' : ''}" data-act="coop-submode" data-sub="coop-team">Co-op Team vs AI</button>
+            <button type="button" class="opt${this.coopSubMode === 'vs-friends' ? ' on' : ''}" data-act="coop-submode" data-sub="vs-friends">VS Friends</button>
+          </div>
+        </div>
+        <div class="coop-columns">
+          <div class="coop-box">
+            <h3>Create Room</h3>
+            <p>Generate a 6-character Room Code &amp; shareable Wi-Fi link for friends.</p>
+            <button type="button" class="btn btn-primary" data-act="coop-create">🏁 Create Room</button>
+          </div>
+          <div class="coop-box">
+            <h3>Join with Code</h3>
+            <p>Enter your friend’s Room Code below:</p>
+            <div class="coop-join-row">
+              <input type="text" maxlength="8" data-coop-code value="${esc(this.coopPrefillCode)}" placeholder="E.G. K9P4WX" autocomplete="off">
+              <button type="button" class="btn btn-primary" data-act="coop-join">Join</button>
+            </div>
+          </div>
+        </div>
+        <div class="coop-pet-strip">
+          <span>Your Pet:</span>
+          ${CHARACTERS.map(id => {
+            const img = this.portraits.get(id)
+            const c = characterById(id)
+            return `<button type="button" class="coop-pet-btn${this.selected === id ? ' on' : ''}" data-act="coop-pick-pet" data-id="${id}" style="--c:${c.ui}" title="${esc(this.t(`char.${id}.name`))}">${img ? `<img src="${img}" alt="">` : esc(id.slice(0, 2))}</button>`
+          }).join('')}
+        </div>
+        <div class="modal-actions"><button type="button" class="btn" data-nav data-act="back">${esc(this.t('menu.back'))}</button></div>`
+      return
+    }
+
+    const isHost = room.hostId === myId
+    const me = room.players.find(p => p.clientId === myId)
+    const wifiUrl = this.actions.coopWifiUrl()
+    const shareUrl = this.actions.coopShareUrl()
+    const onlineCount = room.players.filter(p => p.connected).length
+
+    el.innerHTML = `
+      <div class="coop-head">
+        <h2 class="panel-title">🤝 Room Lobby · ${room.subMode === 'coop-team' ? 'Co-op Squad vs AI' : 'VS Friends'}</h2>
+        <span class="coop-pill online">● ${onlineCount}/8 Connected</span>
+      </div>
+      ${noticeHtml}
+      <div class="coop-code-banner">
+        <div>
+          <small>SHARE THIS ROOM CODE</small>
+          <strong class="coop-code-big">${esc(room.code)}</strong>
+        </div>
+        <div class="coop-copy-btns">
+          <button type="button" class="btn btn-small" data-act="coop-copy-code">📋 Copy Code</button>
+          <button type="button" class="btn btn-small" data-act="coop-copy-link">🔗 Copy Invite Link</button>
+          ${wifiUrl ? `<button type="button" class="btn btn-small" data-act="coop-copy-wifi">📶 Same Wi-Fi Link</button>` : ''}
+        </div>
+        <div class="coop-urls">
+          <span>Link: <code>${esc(shareUrl)}</code></span>
+          ${wifiUrl ? `<span>Wi-Fi LAN: <code>${esc(wifiUrl)}</code></span>` : ''}
+        </div>
+      </div>
+      <div class="coop-roster">
+        ${room.players.map(p => {
+          const v = vfxById(p.vfxId)
+          return `<div class="coop-player${p.clientId === myId ? ' me' : ''}${p.connected ? '' : ' off'}">
+            ${this.avatar(p.characterId)}
+            <div class="coop-player-info">
+              <b>${p.isHost ? '👑 ' : ''}${esc(p.name)}${p.clientId === myId ? ' <em>(You)</em>' : ''}</b>
+              <small>${esc(this.t(`char.${p.characterId}.name`))} · ${v.icon} ${esc(v.name)}</small>
+            </div>
+            <span class="coop-ready-tag ${p.ready ? 'ok' : ''}">${!p.connected ? 'Offline' : p.ready ? '✓ Ready' : 'Waiting'}</span>
+          </div>`
+        }).join('')}
+      </div>
+      <div class="coop-pet-strip">
+        <span>Switch Pet:</span>
+        ${CHARACTERS.map(id => {
+          const img = this.portraits.get(id)
+          const c = characterById(id)
+          return `<button type="button" class="coop-pet-btn${(me?.characterId ?? this.selected) === id ? ' on' : ''}" data-act="coop-pick-pet" data-id="${id}" style="--c:${c.ui}" title="${esc(this.t(`char.${id}.name`))}">${img ? `<img src="${img}" alt="">` : esc(id.slice(0, 2))}</button>`
+        }).join('')}
+      </div>
+      ${isHost ? `<div class="coop-host-bar">
+        <div class="coop-submodes">
+          <button type="button" class="opt${room.subMode === 'coop-team' ? ' on' : ''}" data-act="coop-submode" data-sub="coop-team">Co-op vs AI</button>
+          <button type="button" class="opt${room.subMode === 'vs-friends' ? ' on' : ''}" data-act="coop-submode" data-sub="vs-friends">VS Friends</button>
+        </div>
+        <div class="coop-tracks">
+          ${TRACKS.map(tid => `<button type="button" class="opt${room.trackId === tid ? ' on' : ''}" data-act="coop-pick-track" data-id="${tid}">${esc(this.t(`track.${tid}.name`).split(' ')[0])}</button>`).join('')}
+        </div>
+      </div>` : `<p class="coop-wait-note">Track: <b>${esc(this.t(`track.${room.trackId}.name`))}</b> · Waiting for host to start the race…</p>`}
+      <div class="coop-stickers">
+        <div class="sticker-btns">${Object.entries(STICKER_MAP).map(([k, emo]) => `<button type="button" class="sticker-btn" data-act="coop-sticker" data-sticker="${k}">${emo}</button>`).join('')}</div>
+        <div class="sticker-feed">${this.coopFeed.map(f => `<span>${esc(f)}</span>`).join('')}</div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-act="coop-leave">Leave Room</button>
+        ${!isHost ? `<button type="button" class="btn btn-primary" data-act="coop-ready">${me?.ready ? 'Not Ready' : '✓ Ready Up'}</button>` : `<button type="button" class="btn btn-primary btn-big" data-act="coop-start">🏁 Start ${onlineCount > 1 ? `(${onlineCount} Players)` : '(Solo / Test)'}</button>`}
+      </div>`
+  }
 
   // ─── garage, achievements, and post-race rewards ───
 
@@ -744,9 +1084,13 @@ export class Ui {
     const rows = r.rows
       .map(
         (row, i) =>
-          `<li class="${row.me ? 'me' : ''}" style="--i:${i};--c:${characterById(row.character).ui}"><b class="pos p${row.place}">${row.place}</b>${this.avatar(row.character)}<span class="nm">${esc(this.t(`char.${row.character}.name`))}${row.me ? ` <em>${esc(this.save.data.playerName)}</em>` : ''}</span><span class="mono">${row.estimated ? `<small>${esc(this.t('results.estimated'))}</small> ` : ''}${formatTime(row.time)}</span></li>`,
+          `<li class="${row.me ? 'me' : row.isFriend ? 'friend' : ''}" style="--i:${i};--c:${characterById(row.character).ui}"><b class="pos p${row.place}">${row.place}</b>${this.avatar(row.character)}<span class="nm">${esc(this.t(`char.${row.character}.name`))}${row.me ? ` <em>${esc(this.save.data.playerName)}</em>` : row.label ? ` <em class="friend-tag">★ ${esc(row.label)}</em>` : ''}</span><span class="mono">${row.estimated ? `<small>${esc(this.t('results.estimated'))}</small> ` : ''}${formatTime(row.time)}</span></li>`,
       )
       .join('')
+    const winProf = emoteProfileFor(r.character)
+    const coopBanner = r.coopSummary
+      ? `<div class="coop-result-banner ${r.coopSummary.won ? 'win' : ''}">🤝 ROOM ${esc(r.coopSummary.code)} · ${r.coopSummary.subMode === 'coop-team' ? `SQUAD ${r.coopSummary.squadScore} vs RIVALS ${r.coopSummary.rivalScore} — ${r.coopSummary.won ? 'CO-OP VICTORY!' : 'GREAT TEAM RUN!'}` : r.coopSummary.won ? 'FRIEND RACE CHAMPION!' : 'FRIEND RACE COMPLETE!'}</div>`
+      : ''
     const scoreControls = r.mode === 'practice'
       ? `<p class="res-practice-note">${esc(this.t('practice.noProgress'))}</p>`
       : `<div class="res-save" data-save>
@@ -759,13 +1103,15 @@ export class Ui {
     el.innerHTML = `
       <div class="panel res-main place-${Math.min(4, r.place)}">
         <div class="res-badge"><b>${r.place}</b><span>${esc(this.i18n.locale === 'en' ? ordinalSuffix(r.place) : '')}</span></div>
-        ${r.place === 1 ? `<div class="mvp-badge">⭐ MVP · ${esc(this.t(`char.${r.character}.name`))}</div>` : ''}
+        ${r.place === 1 ? `<div class="mvp-badge">⭐ MVP · ${esc(this.t(`char.${r.character}.name`))} · ${esc(winProf.victoryLine)}</div>` : ''}
         <h2 class="res-head">${esc(head)}</h2>
+        ${coopBanner}
         ${r.place === 1 ? '<div class="crowd-cheer">💗 🐱 💖 🐶 💗 <b>THE PET CROWD IS CHEERING FOR YOU!</b> 💖 🐾 💗</div>' : ''}
         <p class="result-mode">${esc(this.t(`mode.${r.mode}`))}</p>${recordBadge}
         <div class="res-stats"><div><span>${esc(this.t('results.time'))}</span><b class="mono">${formatTime(r.time)}</b></div><div><span>${esc(this.t('results.bestLap'))}</span><b class="mono">${r.bestLap ? formatTime(r.bestLap) : '—'}</b></div></div>
         ${scoreControls}
         <div class="res-actions">
+          ${r.coopSummary ? `<button class="btn btn-primary" data-nav data-act="coop-lobby-return"><span>🤝 Co-op Lobby</span></button>` : ''}
           ${collectControl}
           <button class="btn btn-primary" data-nav data-act="again"><span>${esc(this.t('menu.again'))}</span></button>
           ${r.mode === 'practice' ? '' : `<button class="btn" data-nav data-act="replay"><span>${esc(this.t('menu.replay'))}</span></button>`}
@@ -831,18 +1177,45 @@ export class Ui {
     const nitro = Math.max(0, Math.min(1, (s as HudState & { nitro?: number }).nitro ?? 0))
     this.q('hud', '[data-nitro-fill]').style.width = `${Math.round(nitro * 100)}%`
     const teamScore = this.q('hud', '[data-team-score]')
-    teamScore.hidden = !s.teamScore
-    if (s.teamScore) teamScore.textContent = this.t('hud.teamScore', { cats: s.teamScore.cats, dogs: s.teamScore.dogs })
-    // Racer power: unique ability with a cooldown bar.
+    if (s.coopScore) {
+      teamScore.hidden = false
+      teamScore.textContent = s.coopScore.subMode === 'coop-team'
+        ? `🤝 ROOM ${s.coopScore.code} · SQUAD ${s.coopScore.squad} vs RIVALS ${s.coopScore.rivals}`
+        : `🤝 ROOM ${s.coopScore.code} · ${s.coopScore.friends} FRIENDS`
+    } else if (s.teamScore) {
+      teamScore.hidden = false
+      teamScore.textContent = this.t('hud.teamScore', { cats: s.teamScore.cats, dogs: s.teamScore.dogs })
+    } else {
+      teamScore.hidden = true
+    }
+    // Racer power (Q): unique pet superpower with cooldown bar.
     const powerEl = this.q('hud', '[data-power]')
     powerEl.hidden = !s.power
     if (s.power) {
-      this.q('hud', '[data-power-name]').textContent = s.power.name
+      this.q('hud', '[data-power-name]').textContent = `⚡ ${s.power.name}`
       const fill = this.q('hud', '[data-power-fill]')
       fill.style.width = `${Math.round(s.power.ready * 100)}%`
       fill.style.background = s.power.color
       powerEl.classList.toggle('ready', s.power.ready >= 1)
-      this.q('hud', '[data-power-key]').textContent = s.power.ready >= 1 ? 'Q / B' : 'charging'
+      this.q('hud', '[data-power-key]').textContent = s.power.ready >= 1 ? 'Q · READY' : 'charging'
+    }
+    // Equipped 30-VFX ultimate superpower (F).
+    const ultEl = this.q('hud', '[data-ultimate]')
+    ultEl.hidden = !s.ultimate
+    if (s.ultimate) {
+      this.q('hud', '[data-ultimate-name]').textContent = `${s.ultimate.icon} ${s.ultimate.name}`
+      const uFill = this.q('hud', '[data-ultimate-fill]')
+      uFill.style.width = `${Math.round(s.ultimate.ready * 100)}%`
+      uFill.style.background = s.ultimate.color
+      ultEl.classList.toggle('ready', s.ultimate.ready >= 1)
+      this.q('hud', '[data-ultimate-key]').textContent = s.ultimate.ready >= 1 ? `F · ${s.ultimate.category}` : 'charging'
+    }
+    // Cute pet emote button (X).
+    const emoEl = this.q('hud', '[data-emote]')
+    emoEl.hidden = !s.emote
+    if (s.emote) {
+      this.q('hud', '[data-emote-name]').textContent = `💖 ${s.emote.name}`
+      emoEl.classList.toggle('ready', s.emote.ready >= 1)
     }
     // Item slot + roulette.
     const slot = this.q('hud', '[data-itemslot]')
@@ -963,15 +1336,21 @@ export class Ui {
     const g = c.getContext('2d')!
     g.clearRect(0, 0, W, W)
     g.drawImage(this.mapBase, 0, 0)
-    const dots = [...s.map].sort((a, b2) => Number(a.me) - Number(b2.me) || b2.place - a.place)
+    const dots = [...s.map].sort((a, b2) => Number(a.me) - Number(b2.me) || Number(!!a.friend) - Number(!!b2.friend) || b2.place - a.place)
     for (const d of dots) {
-      const r = d.me ? 8 : 6
+      const r = d.me ? 8.5 : d.friend ? 7.5 : 6
+      if (d.friend) {
+        g.beginPath()
+        g.arc(px(d.x), pz(d.z), r + 3.5, 0, Math.PI * 2)
+        g.fillStyle = 'rgba(66, 242, 216, 0.35)'
+        g.fill()
+      }
       g.beginPath()
       g.arc(px(d.x), pz(d.z), r, 0, Math.PI * 2)
-      g.fillStyle = d.color
+      g.fillStyle = d.friend ? '#42f2d8' : d.color
       g.fill()
-      g.lineWidth = d.me ? 3.5 : 2.5
-      g.strokeStyle = d.me ? '#ffffff' : '#2b1633'
+      g.lineWidth = d.me ? 3.5 : d.friend ? 3 : 2.5
+      g.strokeStyle = d.me || d.friend ? '#ffffff' : '#2b1633'
       g.stroke()
     }
   }
@@ -1047,13 +1426,29 @@ export class Ui {
   showIntroCard(id: string): void {
     const el = this.q('hud', '[data-intro]')
     const theme = CHARACTER_THEMES[id as keyof typeof CHARACTER_THEMES]
-    el.innerHTML = `<b>${esc(this.t(`char.${id}.name`))}</b><span>${esc(theme?.motto ?? '')}</span>`
+    const pwr = powerFor(characterById(id).id)
+    const emote = emoteProfileFor(id)
+    const vfx = vfxById(this.save.data.equippedVfxId || emote.defaultVfxId)
+    el.innerHTML = `
+      <b>${esc(this.t(`char.${id}.name`))}</b>
+      <span class="intro-motto">${esc(emote.greeting || theme?.motto || '')}</span>
+      <div class="intro-powers">
+        <span class="ip-pwr"><kbd>Q</kbd> ⚡ ${esc(pwr?.name ?? 'Superpower')}</span>
+        <span class="ip-vfx" style="--vc:${esc(vfx.color)}"><kbd>F</kbd> ${vfx.icon} ${esc(vfx.name)}</span>
+        <span class="ip-emo"><kbd>X</kbd> 💖 ${esc(emote.emoteName)}</span>
+      </div>
+      <div class="intro-keys">
+        <span><kbd>WASD</kbd> Drive</span>
+        <span><kbd>SPACE</kbd> Drift</span>
+        <span><kbd>SHIFT</kbd> Nitro</span>
+        <span><kbd>E</kbd> Item</span>
+      </div>`
     el.hidden = false
     el.classList.remove('play')
     void el.offsetWidth
     el.classList.add('play')
     window.clearTimeout(this.introTimer)
-    this.introTimer = window.setTimeout(() => { el.hidden = true }, 2600)
+    this.introTimer = window.setTimeout(() => { el.hidden = true }, 4200)
   }
 
   showTutorial(on: boolean): void {
@@ -1069,6 +1464,9 @@ export class Ui {
             ['tutorial.drift', PAD_GLYPH.RB],
             ['tutorial.nitro', PAD_GLYPH.Y],
             ['tutorial.item', PAD_GLYPH.X],
+            ['tutorial.power', '<kbd class="cap">LB</kbd>'],
+            ['tutorial.ultimate', '<kbd class="cap">LS</kbd>'],
+            ['tutorial.emote', '<kbd class="cap">↑</kbd>'],
             ['tutorial.pause', PAD_GLYPH.START],
           ]
         : m === 'touch'
@@ -1077,6 +1475,9 @@ export class Ui {
               ['tutorial.drift', `<kbd class="cap wide">${this.t('touch.drift')}</kbd>`],
               ['tutorial.nitro', `<kbd class="cap wide">${this.t('touch.nitro')}</kbd>`],
               ['tutorial.item', `<kbd class="cap wide">${this.t('touch.item')}</kbd>`],
+              ['tutorial.power', '<kbd class="cap wide">⚡ Q</kbd>'],
+              ['tutorial.ultimate', `<kbd class="cap wide">${this.t('touch.ultimate')}</kbd>`],
+              ['tutorial.emote', `<kbd class="cap wide">${this.t('touch.emote')}</kbd>`],
               ['tutorial.brake', `<kbd class="cap wide">${this.t('touch.brake')}</kbd>`],
             ]
           : [
@@ -1086,6 +1487,9 @@ export class Ui {
               ['tutorial.drift', keyCap('Space', true)],
               ['tutorial.nitro', keyCap('Shift', true)],
               ['tutorial.item', keyCap('E', true)],
+              ['tutorial.power', keyCap('Q', true)],
+              ['tutorial.ultimate', keyCap('F', true)],
+              ['tutorial.emote', `${keyCap('X')}/${keyCap('G')}`],
               ['tutorial.pause', keyCap('Esc', true)],
             ]
     this.q('hud', '[data-tutorial]').innerHTML = `<h3 class="panel-title">${esc(this.t('tutorial.title'))}</h3><ul>${rows.map(([k, v]) => `<li><span>${esc(this.t(k))}</span><span class="keys">${v}</span></li>`).join('')}</ul><p class="tip">${esc(this.t('tutorial.tip1'))}</p><p class="tip">${esc(this.t('tutorial.tip2'))}</p><p class="tip">${esc(this.t('hint.startBoost'))}</p>`
@@ -1147,7 +1551,13 @@ export class Ui {
       this.back()
       return
     }
-    if (typing) return
+    if (typing) {
+      if (e.key === 'Enter' && target.matches('[data-coop-code]')) {
+        e.preventDefault()
+        this.current().querySelector<HTMLElement>('[data-act="coop-join"]')?.click()
+      }
+      return
+    }
     const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }[e.code] as 'up' | 'down' | 'left' | 'right' | undefined
     if (dir) {
       e.preventDefault()

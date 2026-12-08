@@ -40,6 +40,10 @@ export class ChaseCamera {
     this.initialised = false
   }
 
+  setOrbitAngle(angle: number): void {
+    this.orbitAngle = angle
+  }
+
   /**
    * @param target kart render position
    * @param kartYaw kart heading

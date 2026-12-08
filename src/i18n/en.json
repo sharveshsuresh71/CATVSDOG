@@ -259,5 +259,19 @@
   "menu.pause": "Pause",
   "unlock.locked": "Locked",
   "menu.replay": "Watch replay",
-  "toast.replay": "Replay: press Enter to return to results"
+  "toast.replay": "Replay: press Enter to return to results",
+  "mode.coop": "Co-op Friends",
+  "mode.coop.desc": "Race with friends on the same Wi-Fi using a room code.",
+  "menu.coop": "Co-op / Friend",
+  "tutorial.power": "Pet Superpower",
+  "tutorial.ultimate": "30-VFX Ultimate",
+  "tutorial.emote": "Cute Emote",
+  "touch.ultimate": "VFX",
+  "touch.emote": "EMOTE",
+  "touch.accelerate": "GAS",
+  "toast.emote": "{text}",
+  "toast.vfx": "{icon} {name}!",
+  "toast.eliminated": "{name} eliminated!",
+  "toast.coopJoined": "{name} joined!",
+  "toast.coopFinish": "{name} finished!"
 }

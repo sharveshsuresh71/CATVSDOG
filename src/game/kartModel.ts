@@ -8,9 +8,55 @@ import type { Stats } from './config'
  * coloured meshes per kart (≈8 draw calls), with separate nodes only for animated parts:
  * steering front wheels, rolling wheels, the body (lean/squash), the head (bob) and the tail.
  */
-export const TOON = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.62, metalness: 0.02 })
-/** Smooth-shaded fur for the cats and dogs: rounder, softer forms than the flat-shaded karts. */
-const FUR = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 0.7, metalness: 0 })
+export const TOON = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 0.48, metalness: 0.08, envMapIntensity: 1.0 })
+/** Smooth-shaded fur for the cats and dogs: rounder, softer forms than the smooth-shaded karts. */
+const FUR = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 0.72, metalness: 0 })
+
+let aoShadowTex: THREE.CanvasTexture | undefined
+/** Feathered elliptical ambient-occlusion contact shadow with subtle four-tire corner pools. */
+function contactShadowTexture(): THREE.CanvasTexture | undefined {
+  if (aoShadowTex || typeof document === 'undefined') return aoShadowTex
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  ctx.clearRect(0, 0, size, size)
+  // Soft outer ambient occlusion penumbra
+  const outer = ctx.createRadialGradient(size / 2, size / 2, size * 0.14, size / 2, size / 2, size * 0.49)
+  outer.addColorStop(0, 'rgba(6,8,12,0.86)')
+  outer.addColorStop(0.52, 'rgba(8,10,16,0.56)')
+  outer.addColorStop(0.8, 'rgba(10,12,18,0.18)')
+  outer.addColorStop(1, 'rgba(10,12,18,0)')
+  ctx.fillStyle = outer
+  ctx.fillRect(0, 0, size, size)
+  // Dense under-chassis core shadow
+  ctx.save()
+  ctx.translate(size / 2, size / 2)
+  ctx.scale(0.68, 0.8)
+  const core = ctx.createRadialGradient(0, 0, size * 0.04, 0, 0, size * 0.42)
+  core.addColorStop(0, 'rgba(4,5,8,0.65)')
+  core.addColorStop(0.7, 'rgba(4,5,8,0.28)')
+  core.addColorStop(1, 'rgba(4,5,8,0)')
+  ctx.fillStyle = core
+  ctx.beginPath()
+  ctx.arc(0, 0, size * 0.42, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+  // Four dense tire-patch AO anchors
+  for (const [tx, ty] of [[0.27, 0.25], [0.73, 0.25], [0.27, 0.75], [0.73, 0.75]]) {
+    const g = ctx.createRadialGradient(tx * size, ty * size, 1, tx * size, ty * size, size * 0.14)
+    g.addColorStop(0, 'rgba(2,3,5,0.68)')
+    g.addColorStop(1, 'rgba(2,3,5,0)')
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(tx * size, ty * size, size * 0.14, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  aoShadowTex = new THREE.CanvasTexture(canvas)
+  aoShadowTex.colorSpace = THREE.SRGBColorSpace
+  return aoShadowTex
+}
 
 type V3 = [number, number, number]
 
@@ -750,7 +796,14 @@ const MASTER_LIVERY_PAINT: Partial<Record<KartProfileId, string>> = {
  * Luminance-preserving metallic clearcoat paint for mad-kart's baked textures so each class
  * and garage custom color retains every rivet, panel seam, and ambient-occlusion crease.
  */
+function sharpenKartMaps(src: THREE.MeshStandardMaterial): void {
+  for (const map of [src.map, src.normalMap, src.roughnessMap, src.metalnessMap, src.emissiveMap]) {
+    if (map) map.anisotropy = Math.max(map.anisotropy || 1, 8)
+  }
+}
+
 function madKartBodyPaintMaterial(src: THREE.MeshStandardMaterial, paintHex: string, goldTrim = false): THREE.MeshPhysicalMaterial {
+  sharpenKartMaps(src)
   const mat = new THREE.MeshPhysicalMaterial({
     name: src.name,
     color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
@@ -758,11 +811,11 @@ function madKartBodyPaintMaterial(src: THREE.MeshStandardMaterial, paintHex: str
     normalMap: src.normalMap ?? null,
     roughnessMap: src.roughnessMap ?? null,
     metalnessMap: src.metalnessMap ?? null,
-    roughness: goldTrim ? 0.22 : 0.24,
-    metalness: goldTrim ? 0.88 : 0.34,
-    clearcoat: goldTrim ? 0.72 : 0.96,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.45,
+    roughness: goldTrim ? 0.18 : 0.2,
+    metalness: goldTrim ? 0.9 : 0.42,
+    clearcoat: goldTrim ? 0.82 : 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.6,
   })
   const tint = new THREE.Color(paintHex)
   mat.onBeforeCompile = shader => {
@@ -787,32 +840,33 @@ function madKartBodyPaintMaterial(src: THREE.MeshStandardMaterial, paintHex: str
 /** Upgrade a kit material while preserving ALL authored base textures, decals, and panel detail. */
 function liveryMaterial(source: THREE.Material, customPaint?: string, isWheel = false, profileId?: KartProfileId): THREE.Material {
   const src = source as THREE.MeshStandardMaterial
+  sharpenKartMaps(src)
   const name = (src.name || '').toLowerCase()
   if (isWheel || name.includes('tire') || name.includes('tyre')) {
     return new THREE.MeshStandardMaterial({
       name: src.name,
-      color: src.map ? new THREE.Color('#d8dce2') : (src.color ? src.color.clone() : new THREE.Color('#22232a')),
+      color: src.map ? new THREE.Color('#c2c7cf') : (src.color ? src.color.clone() : new THREE.Color('#1c1e24')),
       map: src.map ?? null,
       normalMap: src.normalMap ?? null,
       roughnessMap: src.roughnessMap ?? null,
       metalnessMap: src.metalnessMap ?? null,
-      roughness: Math.max(src.roughness ?? 0.85, 0.84),
-      metalness: Math.min(src.metalness ?? 0.05, 0.12),
-      envMapIntensity: 0.78,
+      roughness: Math.max(src.roughness ?? 0.89, 0.88),
+      metalness: Math.min(src.metalness ?? 0.04, 0.08),
+      envMapIntensity: 0.65,
     })
   }
   if (name.includes('glass') || name.includes('windshield') || name.includes('window')) {
     return new THREE.MeshPhysicalMaterial({
       name: src.name,
-      color: src.map ? new THREE.Color('#ccecff') : new THREE.Color('#9bd8ff'),
+      color: src.map ? new THREE.Color('#9ec6de') : new THREE.Color('#345872'),
       map: src.map ?? null,
-      roughness: 0.05,
-      metalness: 0.08,
+      roughness: 0.04,
+      metalness: 0.12,
       clearcoat: 1,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.02,
       transparent: true,
-      opacity: 0.64,
-      envMapIntensity: 1.5,
+      opacity: 0.72,
+      envMapIntensity: 1.75,
     })
   }
   const classPaint = customPaint ?? (profileId ? MASTER_LIVERY_PAINT[profileId] : undefined)
@@ -835,11 +889,11 @@ function liveryMaterial(source: THREE.Material, customPaint?: string, isWheel = 
       normalMap: src.normalMap ?? null,
       roughnessMap: src.roughnessMap ?? null,
       metalnessMap: src.metalnessMap ?? null,
-      roughness: Math.min(src.roughness ?? 0.28, 0.26),
-      metalness: Math.max(src.metalness ?? 0.62, 0.76),
-      clearcoat: 0.58,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 1.48,
+      roughness: Math.min(src.roughness ?? 0.22, 0.2),
+      metalness: Math.max(src.metalness ?? 0.78, 0.86),
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.65,
     })
   }
   return new THREE.MeshPhysicalMaterial({
@@ -852,11 +906,11 @@ function liveryMaterial(source: THREE.Material, customPaint?: string, isWheel = 
     emissive: src.emissive ? src.emissive.clone() : new THREE.Color('#000000'),
     emissiveMap: src.emissiveMap ?? null,
     emissiveIntensity: src.emissiveIntensity ?? 0,
-    roughness: Math.min(src.roughness ?? 0.4, 0.26),
-    metalness: Math.max(src.metalness ?? 0.08, 0.16),
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.3,
+    roughness: Math.min(src.roughness ?? 0.36, 0.22),
+    metalness: Math.max(src.metalness ?? 0.14, 0.24),
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 1.48,
   })
 }
 
@@ -1333,24 +1387,33 @@ function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: 
 
   const width = bodyBox.isEmpty() ? 1.5 : bodyBox.max.x - bodyBox.min.x
   const length = bodyBox.isEmpty() ? 3.1 : bodyBox.max.z - bodyBox.min.z
-  const shadowOpacity = 0.28
+  const shadowOpacity = 0.74
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.0, 20),
-    new THREE.MeshBasicMaterial({ color: '#1b1620', transparent: true, opacity: shadowOpacity, depthWrite: false }),
+    new THREE.PlaneGeometry(2.15, 2.15),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTexture(),
+      color: '#ffffff',
+      transparent: true,
+      opacity: shadowOpacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
   )
   shadow.userData.baseOpacity = shadowOpacity
   shadow.rotation.x = -Math.PI / 2
-  shadow.scale.set(width * 0.65, length * 0.56, 1)
+  shadow.scale.set(width * 0.66, length * 0.58, 1)
   shadow.renderOrder = 1
 
   const fxAccent = kartProfileById(profileId ?? '')?.accent ?? accent
   const glow = new THREE.Mesh(
-    new THREE.RingGeometry(0.78, 0.98, 32),
-    new THREE.MeshBasicMaterial({ color: fxAccent, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.RingGeometry(0.84, 0.96, 32),
+    new THREE.MeshBasicMaterial({ color: fxAccent, transparent: true, opacity: 0.045, depthWrite: false, blending: THREE.AdditiveBlending }),
   )
   glow.rotation.x = -Math.PI / 2
   glow.position.y = 0.03
-  glow.scale.set(width * 0.58, length * 0.52, 1)
+  glow.scale.set(width * 0.56, length * 0.5, 1)
   glow.renderOrder = 2
   root.add(glow)
 
@@ -1475,11 +1538,21 @@ export function buildKart(c: Character, profile?: KartProfile | KartProfileId, c
   root.add(shield)
 
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.25, 16),
-    new THREE.MeshBasicMaterial({ color: '#2b1430', transparent: true, opacity: 0.32, depthWrite: false }),
+    new THREE.PlaneGeometry(2.5, 2.5),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTexture(),
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
   )
+  shadow.userData.baseOpacity = 0.72
   shadow.rotation.x = -Math.PI / 2
-  shadow.scale.set(0.85, 1.25, 1)
+  shadow.scale.set(0.86, 1.26, 1)
   shadow.renderOrder = 1
 
   return {
@@ -1512,9 +1585,9 @@ export function renderPortraits(gl: THREE.WebGLRenderer, roster: Character[], si
   const rim = new THREE.DirectionalLight('#bfe2ff', 0.9)
   rim.position.set(-2.5, 2, -2)
   scene.add(rim)
-  const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 20)
-  cam.position.set(0.7, 1.55, 2.75)
-  cam.lookAt(0, 1.05, 0)
+  const cam = new THREE.PerspectiveCamera(27, 1, 0.1, 20)
+  cam.position.set(0.24, 1.18, 2.38)
+  cam.lookAt(0, 1.07, 0.04)
   const target = new THREE.WebGLRenderTarget(size, size, { samples: 4 })
   target.texture.colorSpace = THREE.SRGBColorSpace
   const pixels = new Uint8Array(size * size * 4)
@@ -1528,13 +1601,13 @@ export function renderPortraits(gl: THREE.WebGLRenderer, roster: Character[], si
   gl.setClearColor(0x000000, 0)
   for (const c of roster) {
     const { driver } = buildDriver(c)
-    driver.rotation.y = 0.35
+    driver.rotation.y = 0.2
     scene.add(driver)
     const rider = riderFor?.(c)
     if (rider) {
       driver.visible = false
-      rider.rotation.y = 0.34
-      rider.position.y = 0.08
+      rider.rotation.y = -0.14
+      rider.position.y = 0.0
       scene.add(rider)
     }
     gl.setRenderTarget(target)

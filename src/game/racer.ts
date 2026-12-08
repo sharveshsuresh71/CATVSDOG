@@ -28,6 +28,12 @@ export class Racer {
   item: ItemKind | null = null
   /** Seconds until this racer's active power is ready again. */
   powerCooldown = 0
+  /** Seconds until this racer's equipped 30-VFX ultimate is ready again. */
+  vfxCooldown = 0
+  /** Seconds until the next manual cute emote burst. */
+  emoteCooldown = 0
+  /** Active pre-race waiting pose on the starting grid. */
+  preRacing = false
   /** Seconds left on this racer's power trail, and its colour. */
   powerTrail = 0
   powerTrailColor = '#ffffff'
@@ -210,9 +216,18 @@ export class Racer {
         -steer * 0.16 + hitT * Math.sin(time * 28) * 0.12,
         this.lean * 0.65,
       )
-      if (this.animatedRider.tailBone) {
-        this.animatedRider.tailBone.rotation.y = Math.sin(time * (boosting ? 18 : 7)) * (boosting ? 0.35 : 0.14)
-      }
+      this.animatedRider.updateVisual(time, dt, {
+        steer,
+        speedRatio,
+        boosting,
+        stateOverride: this.celebrating
+          ? (this.finishPlace === 1 ? 'mvp' : 'victory')
+          : this.preRacing
+            ? 'pre-race'
+            : this.hitPose > 0
+              ? 'hurt'
+              : undefined,
+      })
     }
     v.head.rotation.set(Math.sin(time * 9) * 0.03 * Math.min(1, Math.abs(k.speed) / 10) + hitT * 0.18, -steer * 0.35 + attackT * 0.28, this.lean * 1.5)
     v.driver.rotation.z = hitT * Math.sin(time * 36) * 0.16
@@ -298,14 +313,27 @@ export class Racer {
   }
 
   /** Short visual poses driven by the existing item and collision mechanics. */
-  reactAttack(): void { this.attackPose = 0.25 }
-  reactHit(): void { this.hitPose = 0.35 }
+  reactAttack(): void {
+    this.attackPose = 0.25
+    this.animatedRider?.triggerEmote('emote', 0.45)
+  }
+  reactHit(): void {
+    this.hitPose = 0.35
+    this.animatedRider?.triggerEmote('hurt', 0.55)
+  }
+
+  triggerEmote(duration = 1.9): void {
+    this.animatedRider?.triggerEmote('emote', duration)
+    this.bounce(-0.5)
+  }
 
   celebrate(): void {
     this.celebrating = true
+    this.preRacing = false
     if (this.animatedRider) {
       this.animatedRider.drive.stop()
       this.animatedRider.victory.reset().fadeIn(0.2).play()
+      this.animatedRider.triggerEmote(this.finishPlace === 1 ? 'mvp' : 'victory', 999)
     }
   }
 }

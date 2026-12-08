@@ -46,6 +46,7 @@ export type SaveData = {
   unlockedTrackIds: string[]
   equippedKartId: string
   equippedTrackId: string
+  equippedVfxId?: string
   garageCustomization: GarageCustomization
 }
 
@@ -209,6 +210,7 @@ export function parseSave(raw: string | null): SaveData {
     unlockedTrackIds,
     equippedKartId,
     equippedTrackId,
+    ...(isId(data.equippedVfxId) ? { equippedVfxId: data.equippedVfxId } : {}),
     garageCustomization: readCustomization(data.garageCustomization, base.garageCustomization),
   }
 }

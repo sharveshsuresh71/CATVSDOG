@@ -23,6 +23,8 @@ export class TouchControls {
         <button class="tbtn tbtn-nitro" data-a="nitro"><span data-l="touch.nitro"></span></button>
         <button class="tbtn tbtn-item" data-a="item"><span data-l="touch.item"></span></button>
         <button class="tbtn tbtn-power" data-a="power"><span data-l="touch.power"></span></button>
+        <button class="tbtn tbtn-ultimate" data-a="ultimate"><span data-l="touch.ultimate"></span></button>
+        <button class="tbtn tbtn-emote" data-a="emote"><span data-l="touch.emote"></span></button>
         <button class="tbtn tbtn-brake" data-a="brake"><span data-l="touch.brake"></span></button>
         <button class="tbtn tbtn-drift" data-a="drift"><span data-l="touch.drift"></span></button>
       </div>`

@@ -50,52 +50,127 @@ export class Tracker {
 const SPRINKLES = ['#ff7aa8', '#7fe0ff', '#ffd84d', '#a78bff', '#8ef0a0'].map(c => new THREE.Color(c))
 let asphaltTextures: { color: THREE.CanvasTexture; roughness: THREE.DataTexture; normal: THREE.DataTexture } | undefined
 
+function seededHash(x: number, y: number): number {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123
+  return s - Math.floor(s)
+}
+
 function roadTextures(): typeof asphaltTextures {
   if (asphaltTextures || typeof document === 'undefined') return asphaltTextures
   const canvas = document.createElement('canvas')
-  const size = 512
+  const size = 1024
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')
   if (!ctx) return undefined
-  ctx.fillStyle = '#f6f5f1'
-  ctx.fillRect(0, 0, size, size)
-  for (let i = 0; i < 12000; i += 1) {
-    const shade = 105 + Math.random() * 130
-    ctx.fillStyle = `rgba(${shade},${shade},${shade},${0.025 + Math.random() * 0.09})`
-    const grain = 0.35 + Math.random() * 1.2
-    ctx.fillRect(Math.random() * size, Math.random() * size, grain, grain)
+
+  // Seamless deterministic PBR asphalt aggregate height, albedo modulation, and micro-roughness.
+  // Albedo stays near bright neutral so vertexColors drive each track's rich tarmac hue accurately.
+  const img = ctx.createImageData(size, size)
+  const height = new Float32Array(size * size)
+  const tilePeriod = (Math.PI * 2) / size
+
+  for (let y = 0; y < size; y += 1) {
+    const ty = y * tilePeriod
+    for (let x = 0; x < size; x += 1) {
+      const tx = x * tilePeriod
+      const i = y * size + x
+      // Broad paving roller undulation + subtle lane-direction wear streaks
+      const macro =
+        Math.sin(tx * 2 + ty * 1) * 0.14 +
+        Math.cos(tx * 3 - ty * 2) * 0.10 +
+        Math.sin(ty * 5 + Math.cos(tx * 2) * 0.8) * 0.08
+      const streak = Math.sin(ty * 11) * 0.05 + Math.cos(ty * 23 + Math.sin(tx * 3) * 0.4) * 0.03
+      // Multi-scale crushed basalt & quartz aggregate grit
+      const coarse = seededHash(Math.floor(x / 3), Math.floor(y / 3))
+      const med = seededHash(Math.floor(x / 2) + 17.3, Math.floor(y / 2) + 9.1)
+      const fine = seededHash(x + 41.7, y + 83.2)
+      const grit = coarse * 0.46 + med * 0.34 + fine * 0.20
+      const sparkle = fine > 0.965 ? 0.24 : 0
+      const pit = coarse < 0.09 && fine < 0.35 ? -0.26 : 0
+
+      height[i] = 0.5 + macro * 0.35 + (grit - 0.5) * 0.72 + sparkle * 0.3 + pit * 0.65
+
+      // Neutral monochrome albedo modulation with subtle warm/cool mineral variation
+      const base = 216 + (grit - 0.5) * 62 + macro * 22 + streak * 18 + sparkle * 52 + pit * 58
+      const mineralShift = (med - 0.5) * 8
+      const o = i * 4
+      img.data[o] = Math.max(96, Math.min(255, Math.round(base + mineralShift)))
+      img.data[o + 1] = Math.max(96, Math.min(255, Math.round(base)))
+      img.data[o + 2] = Math.max(96, Math.min(255, Math.round(base - mineralShift * 0.7)))
+      img.data[o + 3] = 255
+    }
   }
-  const height = new Uint8Array(size * size)
-  for (let i = 0; i < height.length; i += 1) height[i] = 96 + Math.floor(Math.random() * 64)
+  ctx.putImageData(img, 0, 0)
+
+  // Subtle sealed tar expansion seams & hairline asphalt cracks (seamless wrap)
+  ctx.strokeStyle = 'rgba(38, 42, 48, 0.22)'
+  ctx.lineWidth = 2.0
+  for (const seamX of [256, 768]) {
+    ctx.beginPath()
+    for (let y = 0; y <= size; y += 16) {
+      const wobble = Math.sin((y / size) * Math.PI * 6 + seamX) * 2.2
+      if (y === 0) ctx.moveTo(seamX + wobble, y)
+      else ctx.lineTo(seamX + wobble, y)
+    }
+    ctx.stroke()
+  }
+  ctx.strokeStyle = 'rgba(28, 30, 34, 0.16)'
+  ctx.lineWidth = 1.2
+  for (let c = 0; c < 14; c += 1) {
+    let cx = seededHash(c * 3.1, 7.2) * size
+    let cy = seededHash(c * 5.7, 2.9) * size
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    for (let s = 0; s < 10; s += 1) {
+      cx += (seededHash(c * 13 + s, 1.4) - 0.5) * 34
+      cy += (seededHash(c * 17 + s, 4.8) - 0.5) * 34
+      ctx.lineTo(cx, cy)
+    }
+    ctx.stroke()
+  }
+
+  // Sobel 3x3 normal map & paired physical roughness map (peaks slightly satin, pits matte)
   const normal = new Uint8Array(size * size * 4)
   const roughness = new Uint8Array(size * size * 4)
-  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
-    const i = y * size + x
-    const left = height[y * size + ((x + size - 1) % size)]
-    const right = height[y * size + ((x + 1) % size)]
-    const down = height[((y + size - 1) % size) * size + x]
-    const up = height[((y + 1) % size) * size + x]
-    let nx = (left - right) * 0.014
-    let ny = (down - up) * 0.014
-    const inv = 1 / Math.hypot(nx, ny, 1)
-    nx *= inv; ny *= inv
-    const o = i * 4
-    normal[o] = Math.round((nx * 0.5 + 0.5) * 255)
-    normal[o + 1] = Math.round((ny * 0.5 + 0.5) * 255)
-    normal[o + 2] = 255
-    normal[o + 3] = 255
-    const r = 176 + Math.floor(Math.random() * 70)
-    roughness[o] = roughness[o + 1] = roughness[o + 2] = r
-    roughness[o + 3] = 255
+  const strength = 2.4
+  for (let y = 0; y < size; y += 1) {
+    const ym = ((y + size - 1) % size) * size
+    const yc = y * size
+    const yp = ((y + 1) % size) * size
+    for (let x = 0; x < size; x += 1) {
+      const xm = (x + size - 1) % size
+      const xp = (x + 1) % size
+      const tl = height[ym + xm], t = height[ym + x], tr = height[ym + xp]
+      const l = height[yc + xm], c = height[yc + x], r = height[yc + xp]
+      const bl = height[yp + xm], b = height[yp + x], br = height[yp + xp]
+      let nx = ((tl + 2 * l + bl) - (tr + 2 * r + br)) * strength
+      let ny = ((tl + 2 * t + tr) - (bl + 2 * b + br)) * strength
+      const inv = 1 / Math.hypot(nx, ny, 1)
+      nx *= inv
+      ny *= inv
+      const o = (yc + x) * 4
+      normal[o] = Math.round((nx * 0.5 + 0.5) * 255)
+      normal[o + 1] = Math.round((ny * 0.5 + 0.5) * 255)
+      normal[o + 2] = Math.round((inv * 0.5 + 0.5) * 255)
+      normal[o + 3] = 255
+      // Polished mineral aggregate tips catch grazing sun; recessed pores stay rough
+      const rv = Math.max(158, Math.min(246, Math.round(234 - c * 64 + (seededHash(x * 1.9, y * 1.3) - 0.5) * 18)))
+      roughness[o] = roughness[o + 1] = roughness[o + 2] = rv
+      roughness[o + 3] = 255
+    }
   }
+
   const color = new THREE.CanvasTexture(canvas)
   color.wrapS = color.wrapT = THREE.RepeatWrapping
   color.colorSpace = THREE.SRGBColorSpace
-  color.anisotropy = 8
+  color.anisotropy = 16
   const normalMap = new THREE.DataTexture(normal, size, size, THREE.RGBAFormat)
   const roughnessMap = new THREE.DataTexture(roughness, size, size, THREE.RGBAFormat)
   for (const map of [normalMap, roughnessMap]) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.anisotropy = 16
+    map.generateMipmaps = true
+    map.minFilter = THREE.LinearMipmapLinearFilter
     map.needsUpdate = true
   }
   asphaltTextures = { color, normal: normalMap, roughness: roughnessMap }
@@ -179,6 +254,7 @@ export class Track {
     this.buildRoad()
     this.buildShortcut()
     this.buildWalls()
+    this.buildRoadbed()
     this.buildPads()
     this.buildRamps()
     this.buildStartLine()
@@ -290,26 +366,53 @@ export class Track {
     const sp = this.main
     const hw = HALF_WIDTH
     const road = new THREE.Color(this.palette.road)
-    // Keep surface breakup at aggregate scale; high-contrast 2m tiles looked like giant slabs.
-    const road2 = new THREE.Color(this.palette.road).lerp(new THREE.Color(this.palette.roadAlt), 0.14)
+    // Subtle worn tarmac & darker rubberized racing-line track along both lanes
+    const road2 = new THREE.Color(this.palette.road).lerp(new THREE.Color(this.palette.roadAlt), 0.24)
+    const rubberLine = new THREE.Color(this.palette.road).multiplyScalar(0.84)
     const lane = new THREE.Color(this.palette.lane)
+    const edgeLine = new THREE.Color('#eceef0')
     const kerbA = new THREE.Color(this.palette.kerbA)
     const kerbB = new THREE.Color(this.palette.kerbB)
     const shoulder = new THREE.Color(this.palette.shoulder)
+    const shoulderAlt = new THREE.Color(this.palette.shoulder).multiplyScalar(0.92)
     const bands: { a: number; b: number; color: (i: number, j: number) => THREE.Color; y?: number; materialIndex?: number }[] = [
-      { a: -hw - SHOULDER, b: -hw, color: (i, j) => sprinkle(i, j, shoulder) },
-      { a: -hw, b: -hw + 0.9, color: i => (Math.floor(i / 2) % 2 ? kerbA : kerbB), y: 0.03 },
-      { a: -hw + 0.9, b: -0.18, color: (i, j) => ((i * 7 + j) % 5 === 0 ? road2 : road), materialIndex: 1 },
-      { a: -0.18, b: 0.18, color: i => (Math.floor(i / 3) % 2 ? lane : road) },
-      { a: 0.18, b: hw - 0.9, color: (i, j) => ((i * 5 + j) % 7 === 0 ? road2 : road), materialIndex: 1 },
-      { a: hw - 0.9, b: hw, color: i => (Math.floor(i / 2) % 2 ? kerbB : kerbA), y: 0.03 },
-      { a: hw, b: hw + SHOULDER, color: (i, j) => sprinkle(i + 3, j, shoulder) },
+      { a: -hw - SHOULDER, b: -hw, color: (i, j) => ((i + j) % 4 === 0 ? shoulderAlt : sprinkle(i, j, shoulder)) },
+      { a: -hw, b: -hw + 0.9, color: i => (Math.floor(i / 2) % 2 ? kerbA : kerbB), y: 0.035 },
+      { a: -hw + 0.9, b: -hw + 1.18, color: () => edgeLine, y: 0.008 },
+      { a: -hw + 1.18, b: -4.9, color: (i, j) => ((i * 7 + j) % 5 === 0 ? road2 : road), materialIndex: 1 },
+      { a: -4.9, b: -1.9, color: (i, j) => ((i * 3 + j) % 6 === 0 ? road : rubberLine), materialIndex: 1 },
+      { a: -1.9, b: -0.16, color: (i, j) => ((i * 5 + j) % 5 === 0 ? road2 : road), materialIndex: 1 },
+      { a: -0.16, b: 0.16, color: i => (Math.floor(i / 3) % 2 ? lane : road), y: 0.006 },
+      { a: 0.16, b: 1.9, color: (i, j) => ((i * 5 + j) % 7 === 0 ? road2 : road), materialIndex: 1 },
+      { a: 1.9, b: 4.9, color: (i, j) => ((i * 3 + j) % 6 === 0 ? road : rubberLine), materialIndex: 1 },
+      { a: 4.9, b: hw - 1.18, color: (i, j) => ((i * 7 + j) % 7 === 0 ? road2 : road), materialIndex: 1 },
+      { a: hw - 1.18, b: hw - 0.9, color: () => edgeLine, y: 0.008 },
+      { a: hw - 0.9, b: hw, color: i => (Math.floor(i / 2) % 2 ? kerbB : kerbA), y: 0.035 },
+      { a: hw, b: hw + SHOULDER, color: (i, j) => ((i + j) % 4 === 0 ? shoulderAlt : sprinkle(i + 3, j, shoulder)) },
     ]
-    const geo = ribbon(sp, bands, 2, 2)
+    const geo = ribbon(sp, bands, 2, 1)
     const surface = roadTextures()
     const mesh = new THREE.Mesh(geo, [
-      new THREE.MeshStandardMaterial({ vertexColors: true, map: surface?.color, normalMap: surface?.normal, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: surface?.roughness, roughness: 0.88, metalness: 0.02 }),
-      new THREE.MeshStandardMaterial({ map: surface?.color, normalMap: surface?.normal, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: surface?.roughness, roughness: 0.88, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: surface?.color,
+        normalMap: surface?.normal,
+        normalScale: new THREE.Vector2(0.22, 0.22),
+        roughnessMap: surface?.roughness,
+        roughness: 0.86,
+        metalness: 0.03,
+        envMapIntensity: 0.95,
+      }),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: surface?.color,
+        normalMap: surface?.normal,
+        normalScale: new THREE.Vector2(0.46, 0.46),
+        roughnessMap: surface?.roughness,
+        roughness: 0.9,
+        metalness: 0.05,
+        envMapIntensity: 1.25,
+      }),
     ])
     mesh.name = 'continuous-race-road'
     mesh.userData.trackRoadSurface = true
@@ -323,20 +426,37 @@ export class Track {
     const hw = SHORT_HALF
     const kerbA = new THREE.Color(this.palette.kerbA)
     const kerbB = new THREE.Color(this.palette.kerbB)
-    const shortBase = new THREE.Color(this.trackId === 'candy-island' ? '#527a44' : this.palette.roadAlt)
-    const mossAlt = new THREE.Color(this.trackId === 'candy-island' ? '#436638' : this.palette.road)
+    const shortBase = new THREE.Color(this.trackId === 'candy-island' ? '#46683a' : this.palette.roadAlt)
+    const mossAlt = new THREE.Color(this.trackId === 'candy-island' ? '#38552f' : this.palette.road)
     const mossAt = (i: number) => ((i * 3) % 7) < 2
     const bands: { a: number; b: number; color: (i: number, j: number) => THREE.Color; y?: number; materialIndex?: number }[] = [
-      { a: -hw - 0.7, b: -hw, color: (i: number) => (Math.floor(i / 2) % 2 ? kerbA : kerbB), y: 0.03 },
+      { a: -hw - 0.7, b: -hw, color: (i: number) => (Math.floor(i / 2) % 2 ? kerbA : kerbB), y: 0.035 },
       { a: -hw, b: 0, color: (i: number) => (mossAt(i) ? mossAlt : shortBase), materialIndex: 1 },
       { a: 0, b: hw, color: (i: number) => (mossAt(i + 2) ? mossAlt : shortBase), materialIndex: 1 },
-      { a: hw, b: hw + 0.7, color: (i: number) => (Math.floor(i / 2) % 2 ? kerbB : kerbA), y: 0.03 },
+      { a: hw, b: hw + 0.7, color: (i: number) => (Math.floor(i / 2) % 2 ? kerbB : kerbA), y: 0.035 },
     ]
     const geo = ribbon(sp, bands, 2, 2, -0.03, (p: THREE.Vector3) => this.insideMainFootprint(p, -0.4))
     const surface = roadTextures()
     const mesh = new THREE.Mesh(geo, [
-      new THREE.MeshStandardMaterial({ vertexColors: true, map: surface?.color, normalMap: surface?.normal, normalScale: new THREE.Vector2(0.06, 0.06), roughnessMap: surface?.roughness, roughness: 0.94 }),
-      new THREE.MeshStandardMaterial({ map: surface?.color, normalMap: surface?.normal, normalScale: new THREE.Vector2(0.06, 0.06), roughnessMap: surface?.roughness, roughness: 0.94 }),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: surface?.color,
+        normalMap: surface?.normal,
+        normalScale: new THREE.Vector2(0.22, 0.22),
+        roughnessMap: surface?.roughness,
+        roughness: 0.88,
+        metalness: 0.03,
+      }),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: surface?.color,
+        normalMap: surface?.normal,
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        roughnessMap: surface?.roughness,
+        roughness: 0.92,
+        metalness: 0.04,
+        envMapIntensity: 1.15,
+      }),
     ])
     mesh.name = 'continuous-shortcut-road'
     mesh.userData.trackRoadSurface = true
@@ -387,11 +507,13 @@ export class Track {
           center.y += 2
           const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir)
           this.physics.addStaticBox(center, new THREE.Vector3(1, 6, len + 0.5), q, 0, wallGroups)
-          // Visual candy-cane rail.
-          const col = this.trackId === 'pet-city' || this.trackId === 'dog-park'
-            ? new THREE.Color(k % 2 ? '#9ba4a6' : '#70797d')
+          // Realistic motorsport double-wave Armco steel guardrail atop a concrete Jersey base.
+          const useSteel = this.trackId === 'pet-city' || this.trackId === 'dog-park' || this.trackId === 'cat-kingdom'
+          const col = useSteel
+            ? new THREE.Color(k % 4 === 0 ? '#aeb7bf' : '#8d97a1')
             : new THREE.Color(k % 2 ? this.palette.kerbA : this.palette.kerbB)
-          rail(positions, colors, pa, pb, a.right, b.right, side, col)
+          const accentBand = useSteel && k % 6 === 0 ? new THREE.Color(this.palette.kerbA) : undefined
+          rail(positions, colors, pa, pb, a.right, b.right, side, col, accentBand)
         }
       }
     }
@@ -401,11 +523,200 @@ export class Track {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     geo.computeVertexNormals()
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.28 }))
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.36,
+      metalness: 0.56,
+      envMapIntensity: 1.25,
+    }))
     mesh.castShadow = true
     mesh.receiveShadow = true
     this.group.add(mesh)
+  }
 
+  /**
+   * Solid outer roadbed verge/embankment aprons, viaduct underside decks, and bridge piers.
+   * Seamlessly blends every circuit's guardrail base into the surrounding terrain so elevated
+   * roads never float like thin paper strips and track edges never show empty side gaps.
+   */
+  private buildRoadbed(): void {
+    const pos: number[] = []
+    const col: number[] = []
+    const uv: number[] = []
+    const pushTri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, ca: THREE.Color, cb: THREE.Color, cc: THREE.Color, sa: number, sb: number, sc: number, la: number, lb: number, lc: number) => {
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
+      col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b)
+      uv.push(sa, la, sb, lb, sc, lc)
+    }
+
+    const isUrban = this.trackId === 'pet-city' || this.trackId === 'cat-kingdom'
+    const isNight = this.trackId === 'cat-kingdom'
+    const isVolcano = this.trackId === 'volcano-rush'
+
+    const innerVerge = new THREE.Color(
+      this.trackId === 'pet-city' ? '#7a8086'
+        : isNight ? '#3a4252'
+          : isVolcano ? '#46312f'
+            : this.trackId === 'dog-park' ? '#6e6a5c'
+              : this.trackId === 'candy-island' ? '#4f5d3e'
+                : '#4f4834',
+    )
+    const midVerge = innerVerge.clone().lerp(new THREE.Color(this.palette.ground), isUrban ? 0.28 : 0.62)
+    const outerVerge = new THREE.Color(this.palette.ground).lerp(new THREE.Color(this.palette.groundAlt), 0.35)
+    const deckColor = new THREE.Color(isVolcano ? '#2a2224' : isNight ? '#262d3d' : '#4a525c')
+    const deckDark = deckColor.clone().multiplyScalar(0.68)
+
+    const addEmbankment = (
+      sp: TrackSpline,
+      wallOff: number,
+      flatW: number,
+      slopeW: number,
+      dropY: number,
+      skip?: (p: THREE.Vector3) => boolean,
+    ) => {
+      const n = sp.samples.length
+      const stride = 2
+      const rows = sp.closed ? n : n - stride
+      const v0 = new THREE.Vector3()
+      const v1 = new THREE.Vector3()
+      const v2 = new THREE.Vector3()
+      const v3 = new THREE.Vector3()
+      const d0 = new THREE.Vector3()
+      const d1 = new THREE.Vector3()
+      const d2 = new THREE.Vector3()
+      const d3 = new THREE.Vector3()
+
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < rows; i += stride) {
+          const A = sp.samples[i]
+          const B = sp.samples[Math.min(sp.closed ? (i + stride) % n : i + stride, n - 1)]
+          const edgeA = A.pos.clone().addScaledVector(A.right, side * (wallOff - 0.15))
+          const edgeB = B.pos.clone().addScaledVector(B.right, side * (wallOff - 0.15))
+          if (skip && (skip(edgeA) || skip(edgeB))) continue
+
+          const elevated = (A.pos.y + B.pos.y) * 0.5 > 2.2
+          const lInner = side * (wallOff - 0.15)
+          const lMid = side * (wallOff + flatW)
+          const lOuter = side * (wallOff + flatW + (elevated ? 1.4 : slopeW))
+          const yInner = isUrban ? 0.04 : -0.06
+          const yMid = isUrban ? -0.04 : -0.24
+          const yOuter = elevated ? -2.2 : -dropY
+
+          v0.copy(A.pos).addScaledVector(A.right, lInner); v0.y += yInner
+          v1.copy(A.pos).addScaledVector(A.right, lMid); v1.y += yMid
+          v2.copy(B.pos).addScaledVector(B.right, lInner); v2.y += yInner
+          v3.copy(B.pos).addScaledVector(B.right, lMid); v3.y += yMid
+
+          const ua = A.s / 10
+          const ub = B.s / 10
+          if (side > 0) {
+            pushTri(v0, v1, v2, innerVerge, midVerge, innerVerge, ua, ua, ub, 0, 0.4, 0)
+            pushTri(v1, v3, v2, midVerge, midVerge, innerVerge, ua, ub, ub, 0.4, 0.4, 0)
+          } else {
+            pushTri(v0, v2, v1, innerVerge, innerVerge, midVerge, ua, ub, ua, 0, 0, 0.4)
+            pushTri(v1, v2, v3, midVerge, innerVerge, midVerge, ua, ub, ub, 0.4, 0, 0.4)
+          }
+
+          // Outer skirt sloping smoothly down into the terrain (or sculpted concrete viaduct parapet on elevated bridges)
+          const cOut = elevated ? deckDark : outerVerge
+          const cMid2 = elevated ? deckColor : midVerge
+          d0.copy(v1)
+          d1.copy(A.pos).addScaledVector(A.right, lOuter); d1.y += yOuter
+          d2.copy(v3)
+          d3.copy(B.pos).addScaledVector(B.right, lOuter); d3.y += yOuter
+          if (side > 0) {
+            pushTri(d0, d1, d2, cMid2, cOut, cMid2, ua, ua, ub, 0.4, 1.0, 0.4)
+            pushTri(d1, d3, d2, cOut, cOut, cMid2, ua, ub, ub, 1.0, 1.0, 0.4)
+          } else {
+            pushTri(d0, d2, d1, cMid2, cMid2, cOut, ua, ub, ua, 0.4, 0.4, 1.0)
+            pushTri(d1, d2, d3, cOut, cMid2, cOut, ua, ub, ub, 1.0, 0.4, 1.0)
+          }
+
+          // Also add a lower ground-hugging slope skirt beneath elevated stretches so no steep cut opens up
+          if (elevated) {
+            const gA = d1.clone()
+            const gB = d3.clone()
+            const footA = A.pos.clone().addScaledVector(A.right, side * (wallOff + flatW + slopeW * 1.15))
+            const footB = B.pos.clone().addScaledVector(B.right, side * (wallOff + flatW + slopeW * 1.15))
+            footA.y = Math.min(A.pos.y - 4.5, -2.5)
+            footB.y = Math.min(B.pos.y - 4.5, -2.5)
+            if (isUrban) {
+              // Urban elevated overpass: solid box-girder underside soffit
+              const underA = A.pos.clone().addScaledVector(A.right, 0); underA.y -= 2.4
+              const underB = B.pos.clone().addScaledVector(B.right, 0); underB.y -= 2.4
+              if (side > 0) {
+                pushTri(gA, underA, gB, deckDark, deckDark, deckDark, ua, ua, ub, 0, 1, 0)
+                pushTri(underA, underB, gB, deckDark, deckDark, deckDark, ua, ub, ub, 1, 1, 0)
+              } else {
+                pushTri(gA, gB, underA, deckDark, deckDark, deckDark, ua, ub, ua, 0, 0, 1)
+                pushTri(underA, gB, underB, deckDark, deckDark, deckDark, ua, ub, ub, 1, 0, 1)
+              }
+            } else {
+              // Natural mountain/volcano circuit: tapered rock/earth retaining slope running deep into the hillside
+              if (side > 0) {
+                pushTri(gA, footA, gB, deckColor, outerVerge, deckColor, ua, ua, ub, 0.5, 1.6, 0.5)
+                pushTri(footA, footB, gB, outerVerge, outerVerge, deckColor, ua, ub, ub, 1.6, 1.6, 0.5)
+              } else {
+                pushTri(gA, gB, footA, deckColor, deckColor, outerVerge, ua, ub, ua, 0.5, 0.5, 1.6)
+                pushTri(footA, gB, footB, outerVerge, deckColor, outerVerge, ua, ub, ub, 1.6, 0.5, 1.6)
+              }
+            }
+          }
+        }
+      }
+    }
+
+    addEmbankment(this.main, WALL, isUrban ? 4.2 : 2.8, isUrban ? 5.4 : 7.8, 3.2, p => this.insideShortFootprint(p, 2.2))
+    addEmbankment(this.short, SHORT_WALL, 1.6, 4.6, 2.6, p => this.insideMainFootprint(p, 2.4))
+
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    geo.computeVertexNormals()
+    const surface = roadTextures()
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      map: surface?.color,
+      normalMap: surface?.normal,
+      normalScale: new THREE.Vector2(isUrban ? 0.24 : 0.36, isUrban ? 0.24 : 0.36),
+      roughness: isUrban ? 0.88 : 0.96,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }))
+    mesh.name = 'track-roadbed-apron'
+    mesh.receiveShadow = true
+    this.group.add(mesh)
+
+    // Reinforced concrete/stone viaduct piers under elevated bridge segments (especially Moonview Highway & mountain ridges).
+    const pierGeo = new THREE.CylinderGeometry(1.05, 1.35, 1, 10)
+    const capGeo = new THREE.BoxGeometry(WALL * 1.9, 1.2, 2.6)
+    const pierMat = new THREE.MeshStandardMaterial({
+      color: isVolcano ? '#2f2527' : isNight ? '#343e52' : '#5e6670',
+      roughness: 0.86,
+      metalness: 0.08,
+    })
+    for (let s = 18; s < this.main.length - 18; s += 34) {
+      const smp = this.main.at(s)
+      if (smp.pos.y < 3.6) continue
+      if (this.insideShortFootprint(smp.pos, 4.0)) continue
+      const h = smp.pos.y + 6.0
+      const yaw = Math.atan2(smp.tan.x, smp.tan.z)
+      const cap = new THREE.Mesh(capGeo, pierMat)
+      cap.position.set(smp.pos.x, smp.pos.y - 2.3, smp.pos.z)
+      cap.rotation.y = yaw
+      cap.castShadow = cap.receiveShadow = true
+      this.group.add(cap)
+      for (const side of [-1, 1]) {
+        const px = smp.pos.x + smp.right.x * side * (HALF_WIDTH - 1.2)
+        const pz = smp.pos.z + smp.right.z * side * (HALF_WIDTH - 1.2)
+        const pier = new THREE.Mesh(pierGeo, pierMat)
+        pier.scale.set(1, h, 1)
+        pier.position.set(px, smp.pos.y - 2.2 - h * 0.5, pz)
+        pier.castShadow = pier.receiveShadow = true
+        this.group.add(pier)
+      }
+    }
   }
 
   private buildPads(): void {
@@ -512,31 +823,67 @@ export class Track {
   private buildStartLine(): void {
     const pos: number[] = []
     const col: number[] = []
-    const cells = 16
-    const a = new THREE.Color('#ffffff')
-    const b = new THREE.Color(this.palette.accent)
-    for (let r = 0; r < 2; r += 1) {
-      for (let c = 0; c < cells; c += 1) {
-        const l0 = -HALF_WIDTH + (2 * HALF_WIDTH * c) / cells
-        const l1 = -HALF_WIDTH + (2 * HALF_WIDTH * (c + 1)) / cells
-        const s0 = -1 + r
-        const s1 = s0 + 1
-        const p00 = this.main.pointAt(s0, l0)
-        const p01 = this.main.pointAt(s0, l1)
-        const p10 = this.main.pointAt(s1, l0)
-        const p11 = this.main.pointAt(s1, l1)
-        const color = (r + c) % 2 ? a : b
-        for (const p of [p00, p01, p10, p01, p11, p10]) {
-          pos.push(p.x, p.y + 0.05, p.z)
-          col.push(color.r, color.g, color.b)
-        }
+    const pushQuad = (s0: number, s1: number, l0: number, l1: number, color: THREE.Color, yOff = 0.03) => {
+      const p00 = this.main.pointAt(s0, l0)
+      const p01 = this.main.pointAt(s0, l1)
+      const p10 = this.main.pointAt(s1, l0)
+      const p11 = this.main.pointAt(s1, l1)
+      for (const p of [p00, p01, p10, p01, p11, p10]) {
+        pos.push(p.x, p.y + yOff, p.z)
+        col.push(color.r, color.g, color.b)
       }
+    }
+    const white = new THREE.Color('#eef1f4')
+    const charcoal = new THREE.Color('#14181f')
+    const accent = new THREE.Color(this.palette.kerbA)
+    const spanL = -HALF_WIDTH + 0.92
+    const spanR = HALF_WIDTH - 0.92
+    // Crisp FIA border timing strips fore and aft of the checkered band
+    pushQuad(-1.42, -1.14, spanL, spanR, white, 0.025)
+    pushQuad(1.14, 1.42, spanL, spanR, white, 0.025)
+    pushQuad(-1.14, -1.0, spanL, spanR, accent, 0.026)
+    pushQuad(1.0, 1.14, spanL, spanR, accent, 0.026)
+    // High-contrast 3-row black-and-white checkered tarmac finish strip
+    const cols = 18
+    const rows = 3
+    for (let r = 0; r < rows; r += 1) {
+      const s0 = -1.0 + (2.0 * r) / rows
+      const s1 = -1.0 + (2.0 * (r + 1)) / rows
+      for (let c = 0; c < cols; c += 1) {
+        const l0 = spanL + ((spanR - spanL) * c) / cols
+        const l1 = spanL + ((spanR - spanL) * (c + 1)) / cols
+        pushQuad(s0, s1, l0, l1, (r + c) % 2 === 0 ? white : charcoal, 0.028)
+      }
+    }
+    // Painted FIA staggered starting grid boxes behind the line
+    const gridPaint = new THREE.Color('#e4e7ec')
+    const gridYellow = new THREE.Color('#f5c842')
+    for (let i = 0; i < 8; i += 1) {
+      const slot = this.gridSlot(i)
+      const colSide = i % 2 === 0 ? -3.4 : 3.4
+      const front = slot.s + 2.0
+      const boxHalfW = 1.45
+      const lineT = 0.16
+      // Front stop bar + corner side ticks
+      pushQuad(front - lineT, front, colSide - boxHalfW, colSide + boxHalfW, gridPaint, 0.024)
+      pushQuad(front - 1.15, front - lineT, colSide - boxHalfW, colSide - boxHalfW + lineT, gridPaint, 0.024)
+      pushQuad(front - 1.15, front - lineT, colSide + boxHalfW - lineT, colSide + boxHalfW, gridPaint, 0.024)
+      // Yellow pole-side sighting marker
+      pushQuad(front - 0.12, front + 0.06, colSide + (i % 2 === 0 ? -boxHalfW - 0.35 : boxHalfW + 0.05), colSide + (i % 2 === 0 ? -boxHalfW - 0.05 : boxHalfW + 0.35), gridYellow, 0.024)
     }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
     geo.computeVertexNormals()
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }))
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }))
     mesh.receiveShadow = true
     this.group.add(mesh)
   }
@@ -604,12 +951,25 @@ function ribbon(
   return geo
 }
 
-function rail(pos: number[], col: number[], pa: THREE.Vector3, pb: THREE.Vector3, ra: THREE.Vector3, rb: THREE.Vector3, side: number, color: THREE.Color): void {
-  const t = 0.34
-  const h0 = 0.25
-  const h1 = 0.95
+function rail(
+  pos: number[],
+  col: number[],
+  pa: THREE.Vector3,
+  pb: THREE.Vector3,
+  ra: THREE.Vector3,
+  rb: THREE.Vector3,
+  side: number,
+  color: THREE.Color,
+  accent?: THREE.Color,
+): void {
+  const t = 0.36
+  const hBase = 0.32
+  const hMid = 0.64
+  const hTop = 1.02
   const ia = pa.clone()
   const ib = pb.clone()
+  const ma = pa.clone().addScaledVector(ra, side * 0.08)
+  const mb = pb.clone().addScaledVector(rb, side * 0.08)
   const oa = pa.clone().addScaledVector(ra, side * t)
   const ob = pb.clone().addScaledVector(rb, side * t)
   const up = (v: THREE.Vector3, h: number) => v.clone().setY(v.y + h)
@@ -619,48 +979,76 @@ function rail(pos: number[], col: number[], pa: THREE.Vector3, pb: THREE.Vector3
       col.push(cc.r, cc.g, cc.b)
     }
   }
-  const dark = color.clone().multiplyScalar(0.8)
-  // Inner face, top, outer face (both windings so either side is lit).
-  quad(up(ia, h0), up(ib, h0), up(ia, h1), up(ib, h1), color)
-  quad(up(ia, h1), up(ib, h1), up(ia, h0), up(ib, h0), color)
-  quad(up(ia, h1), up(ib, h1), up(oa, h1), up(ob, h1), color)
-  quad(up(oa, h1), up(ob, h1), up(ia, h1), up(ib, h1), color)
-  quad(up(oa, 0), up(ob, 0), up(oa, h1), up(ob, h1), dark)
-  quad(up(oa, h1), up(ob, h1), up(oa, 0), up(ob, 0), dark)
-  // Low concrete curb plinth.
-  quad(up(ia, -0.3), up(ib, -0.3), up(ia, h0), up(ib, h0), new THREE.Color('#3e464e'))
-  quad(up(ia, h0), up(ib, h0), up(ia, -0.3), up(ib, -0.3), new THREE.Color('#3e464e'))
+  const beamLight = accent ?? color
+  const beamCrease = beamLight.clone().multiplyScalar(0.68)
+  const beamDark = color.clone().multiplyScalar(0.74)
+  const concrete = new THREE.Color('#4a5058')
+  const concreteFoot = new THREE.Color('#32373e')
+
+  // Heavy beveled concrete Jersey barrier plinth anchored deep into the roadbed shoulder
+  quad(up(ia, -0.85), up(ib, -0.85), up(ia, 0.08), up(ib, 0.08), concreteFoot)
+  quad(up(ia, 0.08), up(ib, 0.08), up(ia, -0.85), up(ib, -0.85), concreteFoot)
+  quad(up(ia, 0.08), up(ib, 0.08), up(ma, hBase), up(mb, hBase), concrete)
+  quad(up(ma, hBase), up(mb, hBase), up(ia, 0.08), up(ib, 0.08), concrete)
+
+  // Double-wave corrugated Armco steel guardrail beam (lower + recessed groove + upper)
+  quad(up(ma, hBase), up(mb, hBase), up(ia, hBase + 0.14), up(ib, hBase + 0.14), beamLight)
+  quad(up(ia, hBase + 0.14), up(ib, hBase + 0.14), up(ma, hBase), up(mb, hBase), beamLight)
+  quad(up(ia, hBase + 0.14), up(ib, hBase + 0.14), up(ma, hMid), up(mb, hMid), beamCrease)
+  quad(up(ma, hMid), up(mb, hMid), up(ia, hBase + 0.14), up(ib, hBase + 0.14), beamCrease)
+  quad(up(ma, hMid), up(mb, hMid), up(ia, hTop - 0.12), up(ib, hTop - 0.12), beamLight)
+  quad(up(ia, hTop - 0.12), up(ib, hTop - 0.12), up(ma, hMid), up(mb, hMid), beamLight)
+  quad(up(ia, hTop - 0.12), up(ib, hTop - 0.12), up(ma, hTop), up(mb, hTop), beamDark)
+  quad(up(ma, hTop), up(mb, hTop), up(ia, hTop - 0.12), up(ib, hTop - 0.12), beamDark)
+
+  // Top cap & outer backing wall
+  quad(up(ma, hTop), up(mb, hTop), up(oa, hTop), up(ob, hTop), beamLight)
+  quad(up(oa, hTop), up(ob, hTop), up(ma, hTop), up(mb, hTop), beamLight)
+  quad(up(oa, -0.85), up(ob, -0.85), up(oa, hTop), up(ob, hTop), beamDark)
+  quad(up(oa, hTop), up(ob, hTop), up(oa, -0.85), up(ob, -0.85), beamDark)
 }
 
 function chevronTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
-  c.width = 64
-  c.height = 128
+  c.width = 256
+  c.height = 256
   const g = c.getContext('2d')!
-  g.fillStyle = '#ff9a2e'
-  g.fillRect(0, 0, 64, 128)
-  const grad = g.createLinearGradient(0, 0, 64, 0)
-  grad.addColorStop(0, '#ff6a3d')
-  grad.addColorStop(0.5, '#ffd84d')
-  grad.addColorStop(1, '#ff6a3d')
-  g.fillStyle = grad
-  g.fillRect(0, 0, 64, 128)
-  g.fillStyle = '#fff8e0'
+  // Dark metallic carbon housing with bright recessed LED chevron tubes
+  g.fillStyle = '#12161d'
+  g.fillRect(0, 0, 256, 256)
+  // Brushed metallic side rails
+  const railGradL = g.createLinearGradient(0, 0, 22, 0)
+  railGradL.addColorStop(0, '#475569')
+  railGradL.addColorStop(1, '#1e293b')
+  g.fillStyle = railGradL
+  g.fillRect(0, 0, 22, 256)
+  g.fillRect(234, 0, 22, 256)
+
   for (let k = 0; k < 2; k += 1) {
-    const y = k * 64
+    const y = k * 128
+    g.save()
+    g.shadowColor = '#ff8a1f'
+    g.shadowBlur = 22
+    const grad = g.createLinearGradient(0, y + 20, 0, y + 114)
+    grad.addColorStop(0, '#fff7cc')
+    grad.addColorStop(0.5, '#ffb703')
+    grad.addColorStop(1, '#fb5607')
+    g.fillStyle = grad
     g.beginPath()
-    g.moveTo(6, y + 44)
-    g.lineTo(32, y + 16)
-    g.lineTo(58, y + 44)
-    g.lineTo(58, y + 58)
-    g.lineTo(32, y + 30)
-    g.lineTo(6, y + 58)
+    g.moveTo(32, y + 90)
+    g.lineTo(128, y + 26)
+    g.lineTo(224, y + 90)
+    g.lineTo(224, y + 116)
+    g.lineTo(128, y + 54)
+    g.lineTo(32, y + 116)
     g.closePath()
     g.fill()
+    g.restore()
   }
   const tex = new THREE.CanvasTexture(c)
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
   tex.repeat.set(1, 2)
   tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
   return tex
 }

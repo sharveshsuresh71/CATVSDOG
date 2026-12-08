@@ -120,9 +120,9 @@ export class LightingController {
       this.scene.background.copy(dayNight.skyHorizon).lerp(dayNight.skyMid, 0.5)
     }
     this.scene.environmentIntensity = THREE.MathUtils.clamp(
-      0.56 + dayNight.nightFactor * 0.1 + weather.wetness * 0.25 - weather.stormDarkness * 0.14,
-      0.32,
-      0.95,
+      0.78 + dayNight.nightFactor * 0.08 + weather.wetness * 0.34 - weather.stormDarkness * 0.16,
+      0.42,
+      1.2,
     )
 
     // Track streetlamp glow at dusk/night/storm
