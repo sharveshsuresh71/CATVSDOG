@@ -21,13 +21,16 @@ const ROSTER_IDS = ['tiger', 'snowball', 'shadow', 'orangecat', 'ninjacat', 'gol
 const KART_IDS: KartProfileId[] = ['speed', 'monster', 'rocket', 'sports', 'legendary', 'master']
 const DEFAULT_TRACK: TrackId = 'pet-city'
 const DEFAULT_KART: KartProfileId = 'sports'
-const TRACK_ENVIRONMENT_FILES: Record<TrackId, string> = {
-  'pet-city': '/models/maps/asphalt-barcelona.glb',
+const TRACK_ENVIRONMENT_FILES: Partial<Record<TrackId, string>> = {
   'dog-park': '/models/maps/scandinavia-mountains.glb',
-  'cat-kingdom': '/models/maps/moonview-highway.glb',
-  'candy-island': '/models/maps/mushroom-grotto.glb',
-  'jungle-chaos': '/models/maps/map-njxz.glb',
-  'volcano-rush': '/models/maps/dryptopia.glb',
+}
+const KART_MODEL_FILES: Record<KartProfileId, { file: string; baseScale: number; madKart?: boolean }> = {
+  speed: { file: '/models/karts/mad-kart.glb', baseScale: 1.62, madKart: true },
+  monster: { file: '/models/karts/mad-kart.glb', baseScale: 1.62, madKart: true },
+  rocket: { file: '/models/karts/mad-kart.glb', baseScale: 1.62, madKart: true },
+  sports: { file: '/models/karts/mad-kart.glb', baseScale: 1.62, madKart: true },
+  legendary: { file: '/models/karts/mad-kart.glb', baseScale: 1.62, madKart: true },
+  master: { file: '/models/karts/mad-kart.glb', baseScale: 1.62, madKart: true },
 }
 type Selection = { characterId: string; kartId: KartProfileId; trackId: TrackId; mode: GameMode }
 type Championship = { active: boolean; round: number; points: number; currentPoints: number; tracks: TrackId[] }
@@ -256,11 +259,13 @@ async function boot(): Promise<void> {
   const assetLoader = new assetSystem.Assets()
   const environmentLoads = new Map<TrackId, Promise<void>>()
   loadTrackEnvironment = trackId => {
+    const file = TRACK_ENVIRONMENT_FILES[trackId]
+    if (!file) return Promise.resolve()
     const pending = environmentLoads.get(trackId)
     if (pending) return pending
     const promise = (async () => {
       try {
-        const model = await assetLoader.gltf(TRACK_ENVIRONMENT_FILES[trackId])
+        const model = await assetLoader.gltf(file)
         const { setTrackEnvironment } = await import('./game/scenery')
         setTrackEnvironment(trackId, model.scene)
       } catch (error) {
@@ -270,11 +275,20 @@ async function boot(): Promise<void> {
     environmentLoads.set(trackId, promise)
     return promise
   }
-  // Cartoon Mount Pets (free sample): the cat and dog racers. Each has a seat bone and idle/walk clips.
-  // Without them the procedural critters are used.
-  const [catResult, dogResult] = await Promise.allSettled([
-    assetLoader.gltf('/models/drivers/mount-cat-cute.glb'),
-    assetLoader.gltf('/models/drivers/mount-dog-cute.glb'),
+  // Cute racing cat and dog character models, plus Kenney nature, mega-nature, racing props & trees.
+  const [catResult, dogResult, natureResults, megaResults, racingResults, trees] = await Promise.all([
+    assetLoader.gltf('/models/drivers/mount-cat-cute.glb').then(
+      value => ({ status: 'fulfilled' as const, value }),
+      reason => ({ status: 'rejected' as const, reason }),
+    ),
+    assetLoader.gltf('/models/drivers/mount-dog-cute.glb').then(
+      value => ({ status: 'fulfilled' as const, value }),
+      reason => ({ status: 'rejected' as const, reason }),
+    ),
+    Promise.allSettled(kitModule.NATURE_MODELS.map(name => assetLoader.gltf(`/models/nature/${name}.glb`))),
+    Promise.allSettled(kitModule.MEGA_MODELS.map(name => assetLoader.gltf(`/models/nature-mega/${name}.gltf`))),
+    Promise.allSettled(kitModule.RACING_MODELS.map(name => assetLoader.gltf(`/models/racing/${name}.glb`))),
+    kitModule.loadStylizedTrees(),
   ])
   if (catResult.status === 'fulfilled' && dogResult.status === 'fulfilled') {
     driverModels = {
@@ -284,7 +298,6 @@ async function boot(): Promise<void> {
   } else {
     console.warn('Driver models unavailable; using procedural rider fallback.', catResult.status === 'rejected' ? catResult.reason : dogResult.status === 'rejected' ? dogResult.reason : undefined)
   }
-  // Kenney nature props. Missing models are skipped and the world still builds.
   const loadedModels = (names: readonly string[], results: PromiseSettledResult<{ scene: import('three').Object3D }>[]) => {
     const out: Record<string, import('three').Object3D> = {}
     results.forEach((result, i) => {
@@ -293,29 +306,34 @@ async function boot(): Promise<void> {
     })
     return out
   }
-  const natureResults = await Promise.allSettled(kitModule.NATURE_MODELS.map(name => assetLoader.gltf(`/models/nature/${name}.glb`)))
-  const trees = await kitModule.loadStylizedTrees()
-  const { setNatureKit } = await import('./game/scenery')
-  // Stylized Nature MegaKit (glTF with textures), registered under a 'mega-' prefix.
-  const megaResults = await Promise.allSettled(kitModule.MEGA_MODELS.map(name => assetLoader.gltf(`/models/nature-mega/${name}.gltf`)))
+  const { setNatureKit, setRacingKit } = await import('./game/scenery')
   const mega = Object.fromEntries(Object.entries(loadedModels(kitModule.MEGA_MODELS, megaResults)).map(([name, scene]) => [`mega-${name}`, scene]))
   setNatureKit({ ...loadedModels(kitModule.NATURE_MODELS, natureResults), ...trees, ...mega })
-  // All classes use the supplied detailed kart; class-specific tuning and finishes distinguish them.
+  setRacingKit(loadedModels(kitModule.RACING_MODELS, racingResults))
+
+  // Load each kart class's own GLB model from public/models/karts/.
   const kartKits: Record<string, import('three').Object3D> = {}
-  try {
-    const madKart = (await assetLoader.gltf('/models/karts/mad-kart.glb')).scene
-    // Preserve the authored truck dimensions; gameplay class tuning applies a modest scale.
-      madKart.userData.baseScale = 3.2
-    madKart.userData.madKart = true
-    for (const id of KART_IDS) kartKits[id] = madKart
-  } catch (error) {
-    console.warn('Supplied kart model unavailable; using the procedural fallback.', error)
+  const kartResults = await Promise.allSettled(
+    KART_IDS.map(async id => {
+      const cfg = KART_MODEL_FILES[id]
+      const gltf = await assetLoader.gltf(cfg.file)
+      gltf.scene.userData.baseScale = cfg.baseScale
+      gltf.scene.userData.madKart = !!cfg.madKart
+      gltf.scene.userData.kenneyKart = !cfg.madKart
+      return { id, scene: gltf.scene }
+    }),
+  )
+  for (const res of kartResults) {
+    if (res.status === 'fulfilled') kartKits[res.value.id] = res.value.scene
+    else console.warn('Kart GLB unavailable; falling back to procedural kart.', res.reason)
   }
   setKartKitTemplates(kartKits)
   const riders = await import('./game/animated-rider')
   const roster = (await import('./game/characters')).CAT_DOG_ROSTER
   ui.setPortraits(renderPortraits(renderer.gl, roster, 160, racer => {
-    return riders.makeChibiRider(racer).root
+    const asset = riders.driverFor(driverModels, racer)
+    const rider = asset ? riders.makeAnimatedRider(racer, asset) : riders.makeChibiRider(racer)
+    return rider?.root
   }))
   ui.setBootProgress(0.98)
   await loadTrackEnvironment(selection.trackId)

@@ -68,6 +68,17 @@ const INK = '#2b1a2e'
 const WHITE = '#fffaf2'
 const PINK = '#ff9ec4'
 
+export type KartSpecialFx = {
+  group: THREE.Group
+  profileId: KartProfileId
+  rings: THREE.Mesh[]
+  cones: THREE.ShaderMaterial[]
+  glowMeshes: THREE.Mesh[]
+  orbiters: THREE.Object3D[]
+  baseColor: THREE.Color
+  accentColor: THREE.Color
+}
+
 export type KartView = {
   root: THREE.Group
   /** Lean/squash node containing chassis + driver. */
@@ -83,8 +94,10 @@ export type KartView = {
   exhausts: THREE.Vector3[]
   shield: THREE.Mesh
   shadow: THREE.Mesh
-  /** Optional pulsing underglow (Kenney kits). */
+  /** Optional pulsing underglow. */
   glow?: THREE.Mesh
+  /** Per-class 3D special effect rig animated in race and garage select. */
+  specialFx?: KartSpecialFx
 }
 
 export type KartProfileId = 'speed' | 'monster' | 'rocket' | 'sports' | 'legendary' | 'master'
@@ -99,14 +112,14 @@ export type KartProfile = {
 
 export type KartCustomization = { paint?: string; accent?: string }
 
-/** Distinct performance classes share the supplied chassis, with tuned paint and handling. */
+/** Distinct performance classes with tailored silhouettes, finishes, and special effects. */
 export const KART_PROFILES: KartProfile[] = [
-  { id: 'speed', name: 'Speed', stats: { speed: 5, accel: 4, handling: 2, weight: 2 }, kart: '#e93f55', accent: '#ffe06a' },
-  { id: 'monster', name: 'Monster', stats: { speed: 2, accel: 3, handling: 3, weight: 5 }, kart: '#4e9b45', accent: '#d8f05d' },
-  { id: 'rocket', name: 'Rocket', stats: { speed: 5, accel: 3, handling: 3, weight: 2 }, kart: '#5355d8', accent: '#ff8b55' },
-  { id: 'sports', name: 'Sports', stats: { speed: 4, accel: 3, handling: 4, weight: 2 }, kart: '#179fc1', accent: '#e8f6ff' },
+  { id: 'speed', name: 'Speed', stats: { speed: 5, accel: 4, handling: 2, weight: 2 }, kart: '#e93f55', accent: '#36e5ff' },
+  { id: 'monster', name: 'Monster', stats: { speed: 2, accel: 3, handling: 3, weight: 5 }, kart: '#4e9b45', accent: '#c9ff47' },
+  { id: 'rocket', name: 'Rocket', stats: { speed: 5, accel: 3, handling: 3, weight: 2 }, kart: '#5355d8', accent: '#ff7b36' },
+  { id: 'sports', name: 'Sports', stats: { speed: 4, accel: 3, handling: 4, weight: 2 }, kart: '#179fc1', accent: '#7ce8ff' },
   { id: 'legendary', name: 'Legendary', stats: { speed: 4, accel: 4, handling: 2, weight: 3 }, kart: '#a747b7', accent: '#ffd45c' },
-  { id: 'master', name: 'Master', stats: { speed: 4, accel: 4, handling: 3, weight: 2 }, kart: '#263645', accent: '#52e4cf' },
+  { id: 'master', name: 'Master', stats: { speed: 4, accel: 4, handling: 3, weight: 2 }, kart: '#263645', accent: '#42f2d8' },
 ]
 
 export function kartProfileById(id: string): KartProfile | undefined {
@@ -516,11 +529,10 @@ export function setKartKitTemplates(kits: Record<string, THREE.Object3D>): void 
 }
 
 /**
- * Monster-sized karts: each kit is scaled up by its profile's factor. The physics ball and ride
- * height in racer.ts are scaled by the same amount (kartScaleFor), so the visible kart and its
- * collision stay the same size. Monster is the biggest.
+ * Coherent grand-prix scales for each kart class. With baseScale 1.0 on the ~3.1m Kenney karts and
+ * 1.62 on the ~2.0m mad-kart, all six vehicles span 3.0–3.6m in length and sit cleanly on the road.
  */
-export const KIT_SCALE: Record<KartProfileId, number> = { speed: 0.9, sports: 0.98, rocket: 1.04, legendary: 1.12, monster: 1.26, master: 1.17 }
+export const KIT_SCALE: Record<KartProfileId, number> = { speed: 1.04, sports: 1.06, rocket: 1.08, legendary: 1.1, monster: 1.16, master: 1.08 }
 
 /** The size factor for a profile's kart. 1 when that profile is drawn procedurally. */
 export function kartScaleFor(profileId?: string): number {
@@ -529,11 +541,7 @@ export function kartScaleFor(profileId?: string): number {
   return (KIT_SCALE[profileId as KartProfileId] ?? 1) * (typeof baseScale === 'number' ? baseScale : 1)
 }
 
-/** Builds a kart from a Kenney kit. Named wheels spin and front wheels steer, matching the procedural rig. */
-/**
- * Racing-kit cars keep their own livery, so their body is not repainted in the racer's colour.
- * Profiles listed here are drawn with the race car models in public/models/racing.
- */
+/** Racing-kit cars keep their authored textures, upgraded to clearcoat automotive PBR finishes. */
 export const LIVERY_KITS = new Set<string>(['speed', 'sports', 'rocket', 'legendary', 'master', 'monster'])
 
 const RACER_NUMBERS: Record<string, number> = {
@@ -709,18 +717,508 @@ function addSedanDesigns(body: THREE.Group, c: Character, profileId: string | un
   }
 }
 
-/** A racing-kit material made glossy and real: clearcoat paint, tinted glass and matte tyres. */
-function liveryMaterial(source: THREE.Material): THREE.Material {
-  const src = source as THREE.MeshStandardMaterial
-  const name = src.name.toLowerCase()
-  const colour = src.color ? src.color.clone() : new THREE.Color('#ffffff')
-  if (name.includes('glass')) return new THREE.MeshPhysicalMaterial({ color: '#8fd3ff', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.55 })
-  if (name.includes('tire') || name.includes('tyre')) return new THREE.MeshStandardMaterial({ color: '#1d1d22', roughness: 0.9 })
-  if (name.includes('grey') || name.includes('gray')) return new THREE.MeshStandardMaterial({ color: colour, roughness: 0.35, metalness: 0.6 })
-  return new THREE.MeshPhysicalMaterial({ color: colour, roughness: 0.3, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08 })
+/** Procedural soft elliptical underglow texture so chassis underglow looks like real ground-bounced LED light. */
+let underglowTex: THREE.CanvasTexture | undefined
+function getUnderglowTexture(): THREE.CanvasTexture | undefined {
+  if (underglowTex || typeof document === 'undefined') return underglowTex
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 256
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  const grad = ctx.createRadialGradient(64, 128, 12, 64, 128, 62)
+  grad.addColorStop(0, 'rgba(255,255,255,0.65)')
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.28)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 128, 256)
+  underglowTex = new THREE.CanvasTexture(canvas)
+  underglowTex.colorSpace = THREE.SRGBColorSpace
+  return underglowTex
 }
 
-function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: string, scale: number, livery: boolean, profileId?: string): KartView {
+/** Class bodywork colors for the Master-Series variants (`master` stays signature stock unless customized). */
+const MASTER_LIVERY_PAINT: Partial<Record<KartProfileId, string>> = {
+  speed: '#d9283e',
+  monster: '#3f8c3a',
+  rocket: '#3d4be0',
+  sports: '#149ec2',
+  legendary: '#8b30ba',
+}
+
+/**
+ * Luminance-preserving metallic clearcoat paint for mad-kart's baked textures so each class
+ * and garage custom color retains every rivet, panel seam, and ambient-occlusion crease.
+ */
+function madKartBodyPaintMaterial(src: THREE.MeshStandardMaterial, paintHex: string, goldTrim = false): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    name: src.name,
+    color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
+    map: src.map ?? null,
+    normalMap: src.normalMap ?? null,
+    roughnessMap: src.roughnessMap ?? null,
+    metalnessMap: src.metalnessMap ?? null,
+    roughness: goldTrim ? 0.22 : 0.24,
+    metalness: goldTrim ? 0.88 : 0.34,
+    clearcoat: goldTrim ? 0.72 : 0.96,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.45,
+  })
+  const tint = new THREE.Color(paintHex)
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uMasterTint = { value: tint }
+    shader.uniforms.uMasterBlend = { value: goldTrim ? 0.78 : 0.86 }
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 uMasterTint;
+        uniform float uMasterBlend;
+      `)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float texLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 litTone = uMasterTint * clamp(0.42 + texLum * 1.65, 0.32, 1.55);
+        diffuseColor.rgb = mix(diffuseColor.rgb, litTone, uMasterBlend);
+      `)
+  }
+  mat.customProgramCacheKey = () => `madkart-paint-${paintHex}-${goldTrim ? 1 : 0}`
+  mat.needsUpdate = true
+  return mat
+}
+
+/** Upgrade a kit material while preserving ALL authored base textures, decals, and panel detail. */
+function liveryMaterial(source: THREE.Material, customPaint?: string, isWheel = false, profileId?: KartProfileId): THREE.Material {
+  const src = source as THREE.MeshStandardMaterial
+  const name = (src.name || '').toLowerCase()
+  if (isWheel || name.includes('tire') || name.includes('tyre')) {
+    return new THREE.MeshStandardMaterial({
+      name: src.name,
+      color: src.map ? new THREE.Color('#d8dce2') : (src.color ? src.color.clone() : new THREE.Color('#22232a')),
+      map: src.map ?? null,
+      normalMap: src.normalMap ?? null,
+      roughnessMap: src.roughnessMap ?? null,
+      metalnessMap: src.metalnessMap ?? null,
+      roughness: Math.max(src.roughness ?? 0.85, 0.84),
+      metalness: Math.min(src.metalness ?? 0.05, 0.12),
+      envMapIntensity: 0.78,
+    })
+  }
+  if (name.includes('glass') || name.includes('windshield') || name.includes('window')) {
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: src.map ? new THREE.Color('#ccecff') : new THREE.Color('#9bd8ff'),
+      map: src.map ?? null,
+      roughness: 0.05,
+      metalness: 0.08,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+      transparent: true,
+      opacity: 0.64,
+      envMapIntensity: 1.5,
+    })
+  }
+  const classPaint = customPaint ?? (profileId ? MASTER_LIVERY_PAINT[profileId] : undefined)
+  if ((name.includes('carroceria') || name.includes('front')) && classPaint) {
+    return madKartBodyPaintMaterial(src, classPaint, false)
+  }
+  if (profileId === 'legendary' && name.includes('chassi')) {
+    return madKartBodyPaintMaterial(src, '#f5c249', true)
+  }
+  const baseColor = src.color ? src.color.clone() : new THREE.Color('#ffffff')
+  const isMetallicTrim = (src.metalness ?? 0) > 0.25 || name.includes('chrome') || name.includes('grey') || name.includes('gray') || name.includes('engine') || name.includes('chassi')
+  if (customPaint && !isMetallicTrim) {
+    baseColor.lerp(new THREE.Color(customPaint), 0.36)
+  }
+  if (isMetallicTrim) {
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: baseColor,
+      map: src.map ?? null,
+      normalMap: src.normalMap ?? null,
+      roughnessMap: src.roughnessMap ?? null,
+      metalnessMap: src.metalnessMap ?? null,
+      roughness: Math.min(src.roughness ?? 0.28, 0.26),
+      metalness: Math.max(src.metalness ?? 0.62, 0.76),
+      clearcoat: 0.58,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.48,
+    })
+  }
+  return new THREE.MeshPhysicalMaterial({
+    name: src.name,
+    color: baseColor,
+    map: src.map ?? null,
+    normalMap: src.normalMap ?? null,
+    roughnessMap: src.roughnessMap ?? null,
+    metalnessMap: src.metalnessMap ?? null,
+    emissive: src.emissive ? src.emissive.clone() : new THREE.Color('#000000'),
+    emissiveMap: src.emissiveMap ?? null,
+    emissiveIntensity: src.emissiveIntensity ?? 0,
+    roughness: Math.min(src.roughness ?? 0.4, 0.26),
+    metalness: Math.max(src.metalness ?? 0.08, 0.16),
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.3,
+  })
+}
+
+function jetConeMaterial(colorHex: string): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPower: { value: 0.5 },
+      uColor: { value: new THREE.Color(colorHex) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uPower;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        float tip = 1.0 - uv.y;
+        p.x *= 1.0 + sin(uTime * 38.0 + uv.y * 12.0) * 0.08 * tip;
+        p.z *= 1.0 + cos(uTime * 34.0 + uv.y * 10.0) * 0.08 * tip;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uPower;
+      uniform vec3 uColor;
+      void main() {
+        float axial = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.05, 1.0 - vUv.y);
+        float diamonds = 0.55 + 0.45 * sin(vUv.y * 26.0 - uTime * 36.0);
+        vec3 core = mix(uColor, vec3(1.0, 0.98, 0.88), smoothstep(0.45, 0.95, vUv.y));
+        float alpha = (0.28 + 0.65 * uPower) * (1.0 - vUv.y * 0.25) * pow(vUv.y, 0.55) * (0.72 + 0.28 * diamonds);
+        gl_FragColor = vec4(core * (1.2 + uPower * 0.8), clamp(alpha * axial * 1.4, 0.0, 0.95));
+      }
+    `,
+  })
+}
+
+function exhaustBellGeometry(outerR: number, length: number): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(outerR * 0.68, 0),
+    new THREE.Vector2(outerR * 0.85, length * 0.4),
+    new THREE.Vector2(outerR, length),
+    new THREE.Vector2(outerR * 0.82, length),
+    new THREE.Vector2(outerR * 0.58, length * 0.35),
+  ]
+  const g = new THREE.LatheGeometry(pts, 18)
+  g.computeVertexNormals()
+  return g
+}
+
+function buildSpecialFx(body: THREE.Group, profileId: KartProfileId, accent: string, bodyBox: THREE.Box3, exhausts: THREE.Vector3[]): KartSpecialFx {
+  const group = new THREE.Group()
+  group.name = `special-fx-${profileId}`
+  const profile = kartProfileById(profileId)
+  const fxHex = profile?.accent ?? accent
+  const baseColor = new THREE.Color(profile?.kart ?? accent)
+  const accentColor = new THREE.Color(fxHex)
+  const rings: THREE.Mesh[] = []
+  const cones: THREE.ShaderMaterial[] = []
+  const glowMeshes: THREE.Mesh[] = []
+  const orbiters: THREE.Object3D[] = []
+
+  const width = bodyBox.isEmpty() ? 1.7 : bodyBox.max.x - bodyBox.min.x
+  const minY = bodyBox.isEmpty() ? 0.1 : bodyBox.min.y
+  const maxY = bodyBox.isEmpty() ? 1.45 : bodyBox.max.y
+  const length = bodyBox.isEmpty() ? 3.2 : bodyBox.max.z - bodyBox.min.z
+  const rearZ = bodyBox.isEmpty() ? -1.5 : bodyBox.min.z
+  const frontZ = bodyBox.isEmpty() ? 1.5 : bodyBox.max.z
+
+  const chromeMat = new THREE.MeshPhysicalMaterial({ color: '#dde3ea', metalness: 0.92, roughness: 0.16, clearcoat: 0.55, envMapIntensity: 1.4 })
+  const carbonMat = new THREE.MeshPhysicalMaterial({ color: '#1e232b', metalness: 0.35, roughness: 0.32, clearcoat: 0.85, clearcoatRoughness: 0.08, envMapIntensity: 1.2 })
+  const goldMat = new THREE.MeshPhysicalMaterial({ color: '#f5c249', metalness: 0.9, roughness: 0.2, clearcoat: 0.75, envMapIntensity: 1.5 })
+  const paintAeroMat = new THREE.MeshPhysicalMaterial({ color: baseColor, metalness: 0.38, roughness: 0.22, clearcoat: 0.95, envMapIntensity: 1.35 })
+  const emissiveMat = (hex: string, _intensity = 1.6, opacity = 0.9) => new THREE.MeshBasicMaterial({
+    color: hex,
+    transparent: opacity < 1,
+    opacity,
+    toneMapped: false,
+    depthWrite: opacity >= 1,
+  })
+
+  // Sleek soft ground-bounced LED underglow pool tucked cleanly underneath the Master chassis.
+  const ugTex = getUnderglowTexture()
+  if (ugTex) {
+    const ug = new THREE.Mesh(
+      new THREE.PlaneGeometry(width * 1.15, length * 0.92),
+      new THREE.MeshBasicMaterial({ map: ugTex, color: fxHex, transparent: true, opacity: 0.52, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    )
+    ug.rotation.x = -Math.PI / 2
+    ug.position.set(0, 0.036, (bodyBox.min.z + bodyBox.max.z) * 0.5)
+    ug.renderOrder = 2
+    group.add(ug)
+    glowMeshes.push(ug)
+  }
+
+  // Smooth sculpted projector exhaust tips + dynamic jet flame cores at real rear outlets.
+  const addExhaustTip = (ex: THREE.Vector3, bellR: number, bellLen: number, coneLen: number, flameHex: string) => {
+    const bell = new THREE.Mesh(exhaustBellGeometry(bellR, bellLen), chromeMat)
+    bell.rotation.x = -Math.PI / 2
+    bell.position.set(ex.x, ex.y, rearZ + 0.06)
+    group.add(bell)
+    const mat = jetConeMaterial(flameHex)
+    const coneMesh = new THREE.Mesh(new THREE.ConeGeometry(bellR * 0.88, coneLen, 16, 1, true), mat)
+    coneMesh.rotation.x = -Math.PI / 2
+    coneMesh.position.set(ex.x, ex.y, rearZ - bellLen * 0.55 - coneLen * 0.45)
+    group.add(coneMesh)
+    cones.push(mat)
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(bellR * 0.72, bellR * 0.14, 8, 20),
+      new THREE.MeshBasicMaterial({ color: flameHex, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false }),
+    )
+    innerRing.position.set(ex.x, ex.y, rearZ - bellLen + 0.04)
+    group.add(innerRing)
+    rings.push(innerRing)
+  }
+
+  switch (profileId) {
+    case 'speed': {
+      // Master Apex F1 Aero: Carbon twin-plane rear DRS wing + front nose splitter + cyan plasma jets + slipstream rings.
+      const wingY = maxY + 0.18
+      const wingZ = rearZ + 0.24
+      const mainPlane = new THREE.Mesh(new THREE.BoxGeometry(width * 0.96, 0.045, 0.34), carbonMat)
+      mainPlane.position.set(0, wingY, wingZ)
+      mainPlane.rotation.x = 0.08
+      const drsFlap = new THREE.Mesh(new THREE.BoxGeometry(width * 0.92, 0.035, 0.18), paintAeroMat)
+      drsFlap.position.set(0, wingY + 0.09, wingZ - 0.09)
+      drsFlap.rotation.x = 0.22
+      group.add(mainPlane, drsFlap)
+      for (const side of [-1, 1]) {
+        const endplate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.42), paintAeroMat)
+        endplate.position.set(side * width * 0.48, wingY + 0.02, wingZ - 0.02)
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.16), chromeMat)
+        strut.position.set(side * width * 0.2, wingY - 0.16, wingZ + 0.04)
+        const fPlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.26), carbonMat)
+        fPlate.position.set(side * width * 0.38, minY + 0.22, frontZ - 0.18)
+        group.add(endplate, strut, fPlate)
+      }
+      const splitter = new THREE.Mesh(new THREE.BoxGeometry(width * 0.8, 0.032, 0.2), carbonMat)
+      splitter.position.set(0, minY + 0.15, frontZ - 0.1)
+      group.add(splitter)
+      for (const ex of exhausts) addExhaustTip(ex, 0.085, 0.18, 0.72, fxHex)
+      for (let i = 0; i < 2; i += 1) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.24 + i * 0.1, 0.012, 8, 32),
+          new THREE.MeshBasicMaterial({ color: i === 0 ? fxHex : '#ffe06a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false }),
+        )
+        ring.position.set(0, minY + (maxY - minY) * 0.34, rearZ - 0.18 - i * 0.22)
+        group.add(ring)
+        rings.push(ring)
+      }
+      break
+    }
+    case 'monster': {
+      // Master Baja Crawler: Tubular rollbar with 4 rally LED foglamps + vertical chrome diesel stacks + heavy skid bumper.
+      const barY = maxY + 0.14
+      const barZ = rearZ + length * 0.36
+      const crossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, width * 0.56, 12), carbonMat)
+      crossBar.rotation.z = Math.PI / 2
+      crossBar.position.set(0, barY, barZ)
+      group.add(crossBar)
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.32, 10), carbonMat)
+        post.position.set(side * width * 0.27, barY - 0.15, barZ)
+        post.rotation.z = -side * 0.18
+        group.add(post)
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.54, 14), chromeMat)
+        stack.position.set(side * width * 0.27, maxY - 0.08, rearZ + 0.34)
+        stack.rotation.x = -0.18
+        const flare = new THREE.Mesh(exhaustBellGeometry(0.072, 0.12), chromeMat)
+        flare.position.set(side * width * 0.27, maxY + 0.17, rearZ + 0.29)
+        flare.rotation.x = -0.18
+        const rimGlow = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.013, 8, 18), emissiveMat(fxHex, 1.8, 0.85))
+        rimGlow.rotation.x = Math.PI / 2 - 0.18
+        rimGlow.position.set(side * width * 0.27, maxY + 0.26, rearZ + 0.27)
+        group.add(stack, flare, rimGlow)
+        glowMeshes.push(rimGlow)
+      }
+      for (const lx of [-0.28, -0.1, 0.1, 0.28]) {
+        const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.07, 12), carbonMat)
+        pod.rotation.x = Math.PI / 2
+        pod.position.set(lx, barY + 0.05, barZ + 0.02)
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.044, 12), emissiveMat('#fff4c4', 1.8, 0.96))
+        lens.position.set(lx, barY + 0.05, barZ + 0.058)
+        group.add(pod, lens)
+        glowMeshes.push(lens)
+      }
+      const bullBar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, width * 0.62, 12), chromeMat)
+      bullBar.rotation.z = Math.PI / 2
+      bullBar.position.set(0, minY + 0.26, frontZ - 0.04)
+      group.add(bullBar)
+      for (const ex of exhausts) addExhaustTip(ex, 0.085, 0.14, 0.5, fxHex)
+      break
+    }
+    case 'rocket': {
+      // Master Twin-Turbine: Sculpted dual titanium jet-turbine nacelles + intake spinners firing amber Mach cones!
+      const nacellePts = [
+        new THREE.Vector2(0.08, 0),
+        new THREE.Vector2(0.14, 0.14),
+        new THREE.Vector2(0.145, 0.54),
+        new THREE.Vector2(0.115, 0.72),
+      ]
+      const nacelleGeo = new THREE.LatheGeometry(nacellePts, 20)
+      nacelleGeo.computeVertexNormals()
+      const nacelleY = minY + (maxY - minY) * 0.56
+      const nacelleZ = rearZ + 0.42
+      for (const side of [-1, 1]) {
+        const nx = side * width * 0.29
+        const pod = new THREE.Mesh(nacelleGeo, chromeMat)
+        pod.rotation.x = Math.PI / 2
+        pod.position.set(nx, nacelleY, nacelleZ - 0.34)
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.018, 10, 24), paintAeroMat)
+        collar.position.set(nx, nacelleY, nacelleZ + 0.28)
+        const coneSpinner = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.14, 14), carbonMat)
+        coneSpinner.rotation.x = Math.PI / 2
+        coneSpinner.position.set(nx, nacelleY, nacelleZ + 0.34)
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.24), carbonMat)
+        strut.position.set(side * width * 0.18, nacelleY - 0.08, nacelleZ)
+        group.add(pod, collar, coneSpinner, strut)
+        addExhaustTip(new THREE.Vector3(nx, nacelleY, rearZ), 0.12, 0.24, 1.05, fxHex)
+      }
+      break
+    }
+    case 'sports': {
+      // Master GT Track: Sleek curved GT ducktail spoiler + brushed chrome diffuser exhausts + rear crimson LED bar.
+      const spoilerZ = rearZ + 0.28
+      const spoilerY = maxY + 0.04
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(width * 0.84, 0.042, 0.24), paintAeroMat)
+      blade.position.set(0, spoilerY, spoilerZ)
+      blade.rotation.x = 0.14
+      group.add(blade)
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.18), carbonMat)
+        leg.position.set(side * width * 0.26, spoilerY - 0.09, spoilerZ)
+        group.add(leg)
+      }
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(width * 0.74, 0.03, 0.16), carbonMat)
+      lip.position.set(0, minY + 0.14, frontZ - 0.08)
+      group.add(lip)
+      for (const ex of exhausts) addExhaustTip(ex, 0.08, 0.16, 0.58, '#7ce8ff')
+      const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, width * 0.4, 6, 12), emissiveMat('#ff3b4f', 1.6, 0.88))
+      bar.rotation.z = Math.PI / 2
+      bar.position.set(0, minY + (maxY - minY) * 0.38, rearZ + 0.04)
+      group.add(bar)
+      glowMeshes.push(bar)
+      break
+    }
+    case 'legendary': {
+      // Master Royal Gold Apex: 24K brushed-gold aero fins + hovering royal halo + orbiting starlight motes + gold jets.
+      for (const side of [-1, 1]) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.34, 0.42), goldMat)
+        fin.position.set(side * width * 0.28, maxY + 0.02, rearZ + 0.36)
+        fin.rotation.x = -0.22
+        fin.rotation.z = -side * 0.16
+        group.add(fin)
+      }
+      for (const ex of exhausts) addExhaustTip(ex, 0.085, 0.17, 0.64, '#ffd45c')
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.016, 10, 40),
+        new THREE.MeshBasicMaterial({ color: '#ffd45c', transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false }),
+      )
+      halo.rotation.x = Math.PI / 2
+      halo.position.set(0, maxY + 0.08, rearZ * 0.48)
+      group.add(halo)
+      rings.push(halo)
+      const orbMat = new THREE.MeshBasicMaterial({ color: '#ffe585', transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false })
+      for (let i = 0; i < 4; i += 1) {
+        const star = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), orbMat.clone())
+        star.userData.baseAngle = (i / 4) * Math.PI * 2
+        star.userData.radius = 0.5
+        star.userData.centerY = maxY + 0.09
+        star.userData.centerZ = rearZ * 0.48
+        group.add(star)
+        orbiters.push(star)
+      }
+      break
+    }
+    case 'master': {
+      // Signature Carbon Master: Original mad-kart obsidian finish + carbon splitter + teal plasma jets + wake ring.
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(width * 0.76, 0.032, 0.16), carbonMat)
+      lip.position.set(0, minY + 0.14, frontZ - 0.08)
+      group.add(lip)
+      for (const ex of exhausts) {
+        const mat = jetConeMaterial('#42f2d8')
+        const coneMesh = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.68, 16, 1, true), mat)
+        coneMesh.rotation.x = -Math.PI / 2
+        coneMesh.position.set(ex.x, ex.y + 0.04, rearZ - 0.3)
+        group.add(coneMesh)
+        cones.push(mat)
+      }
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.013, 8, 36),
+        new THREE.MeshBasicMaterial({ color: '#42f2d8', transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false }),
+      )
+      ring.position.set(0, minY + (maxY - minY) * 0.36, rearZ - 0.14)
+      group.add(ring)
+      rings.push(ring)
+      break
+    }
+  }
+  body.add(group)
+  return { group, profileId, rings, cones, glowMeshes, orbiters, baseColor, accentColor }
+}
+
+export function updateKartSpecialFx(
+  view: KartView,
+  time: number,
+  speedRatio = 0.4,
+  boosting = false,
+  drifting = false,
+): void {
+  const fx = view.specialFx
+  if (!fx) return
+  const intensity = THREE.MathUtils.clamp((boosting ? 1 : 0.35 + speedRatio * 0.45) + (drifting ? 0.2 : 0), 0.25, 1.35)
+  for (const mat of fx.cones) {
+    mat.uniforms.uTime.value = time
+    mat.uniforms.uPower.value = intensity
+  }
+  fx.rings.forEach((ring, i) => {
+    const m = ring.material as THREE.MeshBasicMaterial
+    if (fx.profileId === 'speed') {
+      const wave = (time * (boosting ? 4.5 : 2.2) + i * 0.45) % 1
+      const s = 0.78 + wave * (boosting ? 0.55 : 0.28)
+      ring.scale.set(s, s, 1)
+      m.opacity = (1 - wave) * (boosting ? 0.85 : 0.45)
+    } else if (fx.profileId === 'master') {
+      ring.rotation.z = time * 2.4 * (boosting ? 1.8 : 1)
+      const s = 0.94 + Math.sin(time * 9 + i) * (boosting ? 0.14 : 0.05)
+      ring.scale.setScalar(s)
+      m.opacity = boosting ? 0.9 : 0.58
+    } else if (fx.profileId === 'legendary') {
+      ring.rotation.z = time * 1.4
+      ring.scale.setScalar(0.95 + Math.sin(time * 5) * 0.05)
+      m.opacity = boosting ? 0.9 : 0.6
+    } else {
+      const s = 0.88 + Math.sin(time * 18 + i) * 0.14 * intensity
+      ring.scale.setScalar(s)
+      m.opacity = 0.42 + 0.38 * intensity
+    }
+  })
+  for (const orb of fx.orbiters) {
+    const a = (orb.userData.baseAngle ?? 0) + time * (boosting ? 4.2 : 2.1)
+    const r = (orb.userData.radius ?? 0.48) * (boosting ? 1.12 : 1)
+    orb.position.set(
+      Math.cos(a) * r,
+      (orb.userData.centerY ?? 1) + Math.sin(time * 4 + a) * 0.07,
+      (orb.userData.centerZ ?? -0.8) + Math.sin(a) * r,
+    )
+    orb.rotation.y = time * 3
+  }
+  for (const g of fx.glowMeshes) {
+    const m = g.material as THREE.MeshBasicMaterial
+    if (m.transparent) m.opacity = THREE.MathUtils.clamp((boosting ? 0.78 : 0.45) + Math.sin(time * 10) * 0.1, 0.22, 0.88)
+  }
+}
+
+function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: string, scale: number, livery: boolean, profileId?: string, customPaint?: string): KartView {
   const root = new THREE.Group()
   const body = new THREE.Group()
   root.add(body)
@@ -733,17 +1231,15 @@ function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: 
   const rearPoints: THREE.Vector3[] = []
   const bodyBox = new THREE.Box3()
   const paintable = !!kit.userData.paintable
-  // Keep the GLB's original parent/child transforms. Reparenting its individual meshes
-  // to the gameplay root destroys authored wheel offsets and produces the detached parts
-  // seen in the garage preview.
+  const madKart = !!kit.userData.madKart
   body.add(scene)
   scene.updateMatrixWorld(true)
-  // The physics/view root is positioned at the road surface, but the supplied GLB's
-  // wheel bottoms sit below that origin. Lift only the visual model until the actual
-  // wheel meshes rest on the track; this keeps the controller and collision tuning intact.
+
+  // Ground actual rolling wheels on y = 0 so every GLB sits cleanly on the road surface.
+  const isRoadWheelName = (name: string) => /^wheel-(front|rear|back)-/i.test(name)
   const wheelBounds = new THREE.Box3()
   scene.traverse(o => {
-    if (o instanceof THREE.Mesh && /^wheel/i.test(o.name)) {
+    if (o instanceof THREE.Mesh && isRoadWheelName(o.name)) {
       wheelBounds.union(new THREE.Box3().setFromObject(o))
     }
   })
@@ -751,73 +1247,82 @@ function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: 
     scene.position.y -= wheelBounds.min.y
     scene.updateMatrixWorld(true)
   }
+
+  const meshes: THREE.Mesh[] = []
   scene.traverse(o => {
-    if (!(o instanceof THREE.Mesh)) return
-    const m = o
-    const isWheel = /^wheel/i.test(m.name)
+    if (o instanceof THREE.Mesh) meshes.push(o)
+  })
+  const profId = profileId as KartProfileId | undefined
+  for (const m of meshes) {
+    const isRoadWheel = isRoadWheelName(m.name)
+    const isSpareWheel = /^wheel-back$/i.test(m.name)
     const sourceMaterial = m.material as THREE.Material
-    const mat = sourceMaterial.clone()
-    const madKart = !!kit.userData.madKart
-    // The body takes the racer's colour (or the custom garage paint), so each animal's kart looks different.
-    // Kit textures are multi-colour palettes, so the body uses the solid colour instead of the texture.
-    // Racing-kit cars keep their own livery instead; the sedan is hue-shifted in its shader.
-    if (!isWheel && madKart && /body|front|chassi|chassis/i.test(m.name)) {
-      // The supplied truck calls its painted shell "chassi", not "body". Match both names so
-      // each racer gets the selected livery while the embedded surface maps remain in use.
-      const painted = sourceMaterial.clone() as THREE.MeshStandardMaterial
-      if ('color' in painted && painted.color instanceof THREE.Color) painted.color.set(paint)
-      if ('roughness' in painted) painted.roughness = Math.min(painted.roughness, 0.38)
-      if ('metalness' in painted) painted.metalness = Math.max(painted.metalness, 0.22)
-      if ('clearcoat' in painted) painted.clearcoat = 0.8
-      m.material = painted
-    } else if (!isWheel && madKart) {
-      // Keep the supplied model's embedded roughness, normal, and color maps intact.
-      m.material = mat
-    } else if (!isWheel && paintable) {
-      m.material = sedanPaintMaterial(m.material as THREE.Material, paint)
-    } else if (!isWheel && livery) {
-      m.material = liveryMaterial(m.material as THREE.Material)
-    } else if (!isWheel) {
-      // Glossy clearcoat paint with a soft glow in the racer's colour.
-      m.material = new THREE.MeshPhysicalMaterial({
-        color: paint, metalness: 0.15, roughness: 0.35,
-        clearcoat: 1, clearcoatRoughness: 0.08,
-        emissive: paint, emissiveIntensity: 0.12,
-      })
+    if (isRoadWheel || isSpareWheel) {
+      m.material = liveryMaterial(sourceMaterial, undefined, true, profId)
+      if (profId === 'monster' && isRoadWheel) m.scale.multiplyScalar(1.22)
+    } else if (madKart) {
+      m.material = liveryMaterial(sourceMaterial, customPaint, false, profId)
+    } else if (paintable) {
+      m.material = sedanPaintMaterial(sourceMaterial, paint)
+    } else if (livery) {
+      m.material = liveryMaterial(sourceMaterial, customPaint, false, profId)
     } else {
-      m.material = mat
+      m.material = new THREE.MeshPhysicalMaterial({
+        color: paint,
+        metalness: 0.15,
+        roughness: 0.35,
+        clearcoat: 1,
+        clearcoatRoughness: 0.08,
+        emissive: paint,
+        emissiveIntensity: 0.1,
+      })
     }
     m.castShadow = true
     m.receiveShadow = true
-    const worldPos = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld)
-    if (isWheel) {
-      if (/^wheel-?front/i.test(m.name)) {
-        // Blender-authored steering pivots keep each front wheel rotating around
-        // its own axle centre without disturbing the supplied wheel alignment.
-        const pivot = m.parent
-        if (pivot && /^steer-front-/i.test(pivot.name)) frontPivots.push(pivot)
+    if (isRoadWheel) {
+      if (/front/i.test(m.name)) {
+        const parent = m.parent
+        if (parent && /^steer-front-/i.test(parent.name)) {
+          frontPivots.push(parent)
+        } else if (parent) {
+          // Kenney karts place wheel-front-left/right directly under scene without steering pivots.
+          // Wrap in a steering pivot at the wheel's exact axle position so front wheels turn cleanly!
+          const pivot = new THREE.Group()
+          pivot.name = `steer-${m.name}`
+          pivot.position.copy(m.position)
+          m.position.set(0, 0, 0)
+          parent.add(pivot)
+          pivot.add(m)
+          frontPivots.push(pivot)
+        }
+        // Only spin wheels that are geometrically circular in YZ; skip eccentric steering-knuckle assemblies.
+        const geo = m.geometry
+        if (!geo.boundingBox) geo.computeBoundingBox()
+        const sz = geo.boundingBox ? geo.boundingBox.getSize(new THREE.Vector3()) : null
+        const aspect = sz && sz.y > 0 && sz.z > 0 ? Math.max(sz.y, sz.z) / Math.min(sz.y, sz.z) : 1
+        if (aspect < 1.25) wheels.push(m)
       } else {
-        rearPoints.push(worldPos)
+        rearPoints.push(new THREE.Vector3().setFromMatrixPosition(m.matrixWorld))
+        wheels.push(m)
       }
-      wheels.push(m)
-    } else {
+    }
+  }
+  // Re-ground scaled wheels cleanly on y = 0 after class wheel scaling (e.g. Monster's 1.22x tires).
+  scene.updateMatrixWorld(true)
+  const scaledWheelBounds = new THREE.Box3()
+  scene.traverse(o => {
+    if (o instanceof THREE.Mesh && isRoadWheelName(o.name)) {
+      scaledWheelBounds.union(new THREE.Box3().setFromObject(o))
     }
   })
+  if (!scaledWheelBounds.isEmpty() && Number.isFinite(scaledWheelBounds.min.y)) {
+    scene.position.y -= scaledWheelBounds.min.y
+  }
+  scene.updateMatrixWorld(true)
   bodyBox.setFromObject(scene)
-  // Keep the supplied kart's authored silhouette free of generated plates and spoilers.
-  if (paintable && !kit.userData.madKart) addSedanDesigns(body, c, profileId, accent, bodyBox)
+  if (paintable && !madKart) addSedanDesigns(body, c, profileId, accent, bodyBox)
 
   const { driver, head, tail } = buildDriver(c)
-  const crown = new Parts()
-  crown.add(new THREE.CylinderGeometry(0.31, 0.34, 0.10, 10), '#f7c94b', [0, 0, 0])
-  for (let i = 0; i < 5; i += 1) {
-    const a = (i / 5) * Math.PI * 2
-    crown.add(new THREE.ConeGeometry(0.075, 0.25, 5), '#ffe889', [Math.cos(a) * 0.25, 0.15, Math.sin(a) * 0.25])
-  }
-  crown.add(new THREE.SphereGeometry(0.055, 8, 6), '#ff6caa', [0, 0.04, 0.325])
-  const crownMesh = crown.mesh()
-  crownMesh.position.set(0, 0.55, 0)
-  head.add(crownMesh)
   driver.scale.setScalar(1.2)
   body.add(driver)
 
@@ -826,35 +1331,37 @@ function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: 
   shield.visible = false
   root.add(shield)
 
-  const shadowOpacity = kit.userData.madKart ? 0.18 : 0.32
+  const width = bodyBox.isEmpty() ? 1.5 : bodyBox.max.x - bodyBox.min.x
+  const length = bodyBox.isEmpty() ? 3.1 : bodyBox.max.z - bodyBox.min.z
+  const shadowOpacity = 0.28
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(1.25, 16),
-    new THREE.MeshBasicMaterial({ color: '#211a24', transparent: true, opacity: shadowOpacity, depthWrite: false }),
+    new THREE.CircleGeometry(1.0, 20),
+    new THREE.MeshBasicMaterial({ color: '#1b1620', transparent: true, opacity: shadowOpacity, depthWrite: false }),
   )
   shadow.userData.baseOpacity = shadowOpacity
   shadow.rotation.x = -Math.PI / 2
-  shadow.scale.set((kit.userData.madKart ? 0.52 : 0.85) * scale, (kit.userData.madKart ? 0.7 : 1.25) * scale, 1)
+  shadow.scale.set(width * 0.65, length * 0.56, 1)
   shadow.renderOrder = 1
 
-  // No glowing ring under the supplied car; keep the track and chassis visible beneath it.
-  let glow: THREE.Mesh | undefined
-  if (!kit.userData.madKart) {
-    glow = new THREE.Mesh(
-      new THREE.RingGeometry(0.82, 1, 32),
-      new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.24, depthWrite: false }),
-    )
-    glow.rotation.x = -Math.PI / 2
-    glow.position.y = 0.03
-    glow.scale.set(scale, 1.7 * scale, 1)
-    glow.renderOrder = 2
-    root.add(glow)
-  }
+  const fxAccent = kartProfileById(profileId ?? '')?.accent ?? accent
+  const glow = new THREE.Mesh(
+    new THREE.RingGeometry(0.78, 0.98, 32),
+    new THREE.MeshBasicMaterial({ color: fxAccent, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }),
+  )
+  glow.rotation.x = -Math.PI / 2
+  glow.position.y = 0.03
+  glow.scale.set(width * 0.58, length * 0.52, 1)
+  glow.renderOrder = 2
+  root.add(glow)
 
-  const sparkPoints = rearPoints.length
-    ? rearPoints.map(p => new THREE.Vector3(p.x, 0.05, p.z))
-    : [new THREE.Vector3(0.82, 0.05, -1.05), new THREE.Vector3(-0.82, 0.05, -1.05)]
-  const rearZ = bodyBox.isEmpty() ? -1.05 : bodyBox.min.z
-  const exhaustY = bodyBox.isEmpty() ? 0.5 : bodyBox.max.y * 0.55
+  const sparkPoints = rearPoints.length >= 2
+    ? rearPoints.slice(0, 2).map(p => new THREE.Vector3(p.x, 0.06, p.z))
+    : [new THREE.Vector3(width * 0.42, 0.06, bodyBox.min.z + 0.5), new THREE.Vector3(-width * 0.42, 0.06, bodyBox.min.z + 0.5)]
+  const rearZ = bodyBox.isEmpty() ? -1.4 : bodyBox.min.z + 0.06
+  const exhaustY = bodyBox.isEmpty() ? 0.42 : bodyBox.min.y + (bodyBox.max.y - bodyBox.min.y) * 0.24
+  const exhaustSpread = Math.min(0.42, width * 0.2)
+  const exhausts = [new THREE.Vector3(exhaustSpread, exhaustY, rearZ), new THREE.Vector3(-exhaustSpread, exhaustY, rearZ)]
+  const specialFx = buildSpecialFx(body, (profileId as KartProfileId) ?? 'sports', accent, bodyBox, exhausts)
 
   return {
     root,
@@ -865,10 +1372,11 @@ function buildKitKart(c: Character, kit: THREE.Object3D, paint: string, accent: 
     frontPivots,
     wheels,
     sparkPoints,
-    exhausts: [new THREE.Vector3(0.22, exhaustY, rearZ), new THREE.Vector3(-0.22, exhaustY, rearZ)],
+    exhausts,
     shield,
     shadow,
     glow,
+    specialFx,
   }
 }
 
@@ -878,13 +1386,11 @@ export function buildKart(c: Character, profile?: KartProfile | KartProfileId, c
   root.add(body)
 
   const selectedProfile = typeof profile === 'string' ? kartProfileById(profile) : profile
-  // Each racer keeps its own paint so no two vehicles match; garage paint still overrides it.
-  // The stock garage paint (STOCK_PAINT) counts as 'no custom paint', so each racer keeps its own colours.
   const customPaint = customization?.paint && customization.paint.toLowerCase() !== STOCK_PAINT ? customization.paint : undefined
   const kc = customPaint ?? c.kart
   const ac = customization?.accent ?? c.kartAccent
   const kit = selectedProfile ? kitTemplates.get(selectedProfile.id) : undefined
-  if (kit) return buildKitKart(c, kit, kc, ac, kartScaleFor(selectedProfile?.id), !!selectedProfile && LIVERY_KITS.has(selectedProfile.id), selectedProfile?.id)
+  if (kit) return buildKitKart(c, kit, kc, ac, kartScaleFor(selectedProfile?.id), !!selectedProfile && LIVERY_KITS.has(selectedProfile.id), selectedProfile?.id, customPaint)
   const design = KART_DESIGNS[c.id] ?? DEFAULT_DESIGN
   const chrome = new Parts()
   const glass = new Parts()
@@ -999,13 +1505,16 @@ export function buildKart(c: Character, profile?: KartProfile | KartProfileId, c
 export function renderPortraits(gl: THREE.WebGLRenderer, roster: Character[], size = 160, riderFor?: (c: Character) => THREE.Object3D | undefined): Map<string, string> {
   const out = new Map<string, string>()
   const scene = new THREE.Scene()
-  scene.add(new THREE.HemisphereLight('#fff4f8', '#8a6a9a', 1.6))
-  const key = new THREE.DirectionalLight('#fff0e0', 2.4)
+  scene.add(new THREE.HemisphereLight('#fff4f8', '#7a688d', 1.7))
+  const key = new THREE.DirectionalLight('#fff4e6', 2.4)
   key.position.set(2, 3, 4)
   scene.add(key)
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20)
-  cam.position.set(0.9, 1.75, 3.1)
-  cam.lookAt(0, 1.38, 0)
+  const rim = new THREE.DirectionalLight('#bfe2ff', 0.9)
+  rim.position.set(-2.5, 2, -2)
+  scene.add(rim)
+  const cam = new THREE.PerspectiveCamera(28, 1, 0.1, 20)
+  cam.position.set(0.7, 1.55, 2.75)
+  cam.lookAt(0, 1.05, 0)
   const target = new THREE.WebGLRenderTarget(size, size, { samples: 4 })
   target.texture.colorSpace = THREE.SRGBColorSpace
   const pixels = new Uint8Array(size * size * 4)
@@ -1024,8 +1533,8 @@ export function renderPortraits(gl: THREE.WebGLRenderer, roster: Character[], si
     const rider = riderFor?.(c)
     if (rider) {
       driver.visible = false
-      rider.rotation.y = 0.35
-      rider.position.y = 0.55
+      rider.rotation.y = 0.34
+      rider.position.y = 0.08
       scene.add(rider)
     }
     gl.setRenderTarget(target)

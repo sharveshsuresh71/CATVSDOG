@@ -320,21 +320,16 @@ export class Track {
 
   private buildShortcut(): void {
     const sp = this.short
-    const L = sp.length
     const hw = SHORT_HALF
     const kerbA = new THREE.Color(this.palette.kerbA)
     const kerbB = new THREE.Color(this.palette.kerbB)
-    const shortBase = new THREE.Color(this.trackId === 'candy-island' ? '#c98652' : this.palette.roadAlt)
-    const fluff = new THREE.Color('#ffc9ea')
-    const fluffAlt = new THREE.Color('#ffe0f3')
-    const fluffAt = (i: number) => {
-      const f = (i * 2) / L
-      return f > this.fluff.from && f < this.fluff.to
-    }
+    const shortBase = new THREE.Color(this.trackId === 'candy-island' ? '#527a44' : this.palette.roadAlt)
+    const mossAlt = new THREE.Color(this.trackId === 'candy-island' ? '#436638' : this.palette.road)
+    const mossAt = (i: number) => ((i * 3) % 7) < 2
     const bands: { a: number; b: number; color: (i: number, j: number) => THREE.Color; y?: number; materialIndex?: number }[] = [
       { a: -hw - 0.7, b: -hw, color: (i: number) => (Math.floor(i / 2) % 2 ? kerbA : kerbB), y: 0.03 },
-      { a: -hw, b: 0, color: (i: number, j: number) => (fluffAt(i) ? (j % 2 ? fluff : fluffAlt) : shortBase), materialIndex: 1 },
-      { a: 0, b: hw, color: (i: number, j: number) => (fluffAt(i) ? (j % 2 ? fluffAlt : fluff) : shortBase), materialIndex: 1 },
+      { a: -hw, b: 0, color: (i: number) => (mossAt(i) ? mossAlt : shortBase), materialIndex: 1 },
+      { a: 0, b: hw, color: (i: number) => (mossAt(i + 2) ? mossAlt : shortBase), materialIndex: 1 },
       { a: hw, b: hw + 0.7, color: (i: number) => (Math.floor(i / 2) % 2 ? kerbB : kerbA), y: 0.03 },
     ]
     const geo = ribbon(sp, bands, 2, 2, -0.03, (p: THREE.Vector3) => this.insideMainFootprint(p, -0.4))
@@ -348,24 +343,6 @@ export class Track {
     mesh.receiveShadow = true
     this.group.add(mesh)
     this.addGroundCollider(sp, SHORT_WALL + 2.5, -0.02)
-
-    if (this.trackId !== 'candy-island') return
-    // Cotton-candy puffs along the fluff patch (visual only).
-    const puffGeo = new THREE.IcosahedronGeometry(0.6, 0)
-    const puffs = new THREE.InstancedMesh(puffGeo, new THREE.MeshStandardMaterial({ color: '#ffd3ee', flatShading: true, roughness: 1 }), 80)
-    const m = new THREE.Matrix4()
-    let n = 0
-    for (let s = L * this.fluff.from; s < L * this.fluff.to && n < 80; s += 1.3) {
-      for (const side of [-1, 1]) {
-        const p = sp.pointAt(s, side * (hw - 0.4 + Math.sin(s * 3.1) * 0.3))
-        const k = 0.6 + ((s * 13.7) % 1) * 0.6
-        m.compose(p.setY(p.y + 0.15), new THREE.Quaternion().setFromEuler(new THREE.Euler(s, s * 2, 0)), new THREE.Vector3(k * 1.3, k * 0.7, k))
-        if (n < 80) puffs.setMatrixAt(n++, m)
-      }
-    }
-    puffs.count = n
-    puffs.receiveShadow = true
-    this.group.add(puffs)
   }
 
   private addGroundCollider(sp: TrackSpline, half: number, yOff = 0): void {
@@ -424,7 +401,7 @@ export class Track {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     geo.computeVertexNormals()
-    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.55 }))
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.28 }))
     mesh.castShadow = true
     mesh.receiveShadow = true
     this.group.add(mesh)
@@ -479,10 +456,8 @@ export class Track {
         pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z)
         for (let k = 0; k < 3; k += 1) col.push(color.r, color.g, color.b)
       }
-      const wafer = this.trackId === 'candy-island'
-        ? [new THREE.Color('#f2c27b'), new THREE.Color('#d99a52')]
-        : [new THREE.Color(this.palette.accent), new THREE.Color(this.palette.roadAlt)]
-      const side = new THREE.Color(this.trackId === 'candy-island' ? '#c07a3c' : this.palette.wall)
+      const wafer = [new THREE.Color(this.palette.accent), new THREE.Color(this.palette.roadAlt)]
+      const side = new THREE.Color(this.palette.wall)
       const ctop: number[] = []
       for (let i = 0; i < steps; i += 1) {
         const [la, lb, ra, rb] = [verts[i][0], verts[i][1], verts[i][2], verts[i][3]]
@@ -503,7 +478,7 @@ export class Track {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
       geo.computeVertexNormals()
-      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.7, side: THREE.DoubleSide }))
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.08, side: THREE.DoubleSide }))
       mesh.castShadow = true
       mesh.receiveShadow = true
       this.group.add(mesh)
@@ -652,9 +627,9 @@ function rail(pos: number[], col: number[], pa: THREE.Vector3, pb: THREE.Vector3
   quad(up(oa, h1), up(ob, h1), up(ia, h1), up(ib, h1), color)
   quad(up(oa, 0), up(ob, 0), up(oa, h1), up(ob, h1), dark)
   quad(up(oa, h1), up(ob, h1), up(oa, 0), up(ob, 0), dark)
-  // Low base plinth.
-  quad(up(ia, -0.3), up(ib, -0.3), up(ia, h0), up(ib, h0), new THREE.Color('#f7e3ef'))
-  quad(up(ia, h0), up(ib, h0), up(ia, -0.3), up(ib, -0.3), new THREE.Color('#f7e3ef'))
+  // Low concrete curb plinth.
+  quad(up(ia, -0.3), up(ib, -0.3), up(ia, h0), up(ib, h0), new THREE.Color('#3e464e'))
+  quad(up(ia, h0), up(ib, h0), up(ia, -0.3), up(ib, -0.3), new THREE.Color('#3e464e'))
 }
 
 function chevronTexture(): THREE.CanvasTexture {

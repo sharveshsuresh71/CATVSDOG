@@ -10,6 +10,8 @@ export type LoopCallbacks = {
   step: (stepSeconds: number) => void
   /** Draw the current frame; `alpha` blends the last two simulation states. `frameSeconds` is wall time. */
   render: (alpha: number, frameSeconds: number) => void
+  /** Optional pacing hook used only on software WebGL (SwiftShader) to avoid starving the CPU thread. */
+  afterDraw?: () => Promise<void> | void
 }
 
 export class GameLoop {
@@ -31,7 +33,7 @@ export class GameLoop {
     if (this.running) return
     this.running = true
     this.last = performance.now()
-    const frame = (now: number) => {
+    const frame = async (now: number) => {
       if (!this.running) return
       const frameSeconds = Math.min((now - this.last) / 1000, this.maxFrameSeconds)
       this.last = now
@@ -43,7 +45,8 @@ export class GameLoop {
         }
       }
       this.callbacks.render(this.paused ? 1 : this.accumulator / this.stepSeconds, frameSeconds)
-      this.handle = requestAnimationFrame(frame)
+      if (this.callbacks.afterDraw) await this.callbacks.afterDraw()
+      if (this.running) this.handle = requestAnimationFrame(frame)
     }
     this.handle = requestAnimationFrame(frame)
   }

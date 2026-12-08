@@ -8,20 +8,80 @@ export type DriverAsset = { scene: THREE.Object3D; animations: THREE.AnimationCl
  * `root` is the outer group that the kart positions (see seatRiderOnKart). The animations drive the
  * inner group, so the victory dance never moves the seat.
  */
-export type AnimatedRider = { root: THREE.Object3D; mixer: THREE.AnimationMixer; drive: THREE.AnimationAction; victory: THREE.AnimationAction }
-/** Loaded driver GLBs by group. Tigers ride the cat model, tinted by their racer colour. */
+export type AnimatedRider = {
+  root: THREE.Object3D
+  inner: THREE.Group
+  headBone?: THREE.Object3D
+  tailBone?: THREE.Object3D
+  mixer: THREE.AnimationMixer
+  drive: THREE.AnimationAction
+  victory: THREE.AnimationAction
+}
+/** Loaded driver GLBs by group (`mount-cat-cute.glb` & `mount-dog-cute.glb`). */
 export type DriverModels = { cat: DriverAsset; dog: DriverAsset }
 
-/** Use the textured, rigged cat/dog models in the race; procedural critters remain the fallback. */
+/** Use the rigged cute cat/dog models in the race; procedural critters remain the fallback. */
 export const USE_DRIVER_GLBS = true
 
-/** Rider height in world units, from feet to top of head. The kart is scaled to match. */
-export const RIDER_HEIGHT = 1.55
+/** Rider height in world units, from feet to top of head. */
+export const RIDER_HEIGHT = 1.48
 /**
- * Where the rider's feet sit, as a share of the kart body's height above its floor. The lower part of
- * the pet is hidden inside the body, so it reads as sitting in the kart, not standing on the roof.
+ * How far up the kart body height the rider's seat sits. Keeps lower legs nestled naturally
+ * inside the cockpit while shoulders, collar, gold tag, and head are framed cleanly above the cowl.
  */
-export const SEAT_DEPTH = 0.54
+export const SEAT_DEPTH = 0.48
+
+let furMapsCache: { normalMap: THREE.DataTexture; roughnessMap: THREE.DataTexture } | undefined
+
+/** Procedural seamless plush-fur micro-normal and roughness maps for realistic lighting on coat surfaces. */
+function getFurMaps(): { normalMap: THREE.DataTexture; roughnessMap: THREE.DataTexture } {
+  if (furMapsCache) return furMapsCache
+  const size = 256
+  const height = new Float32Array(size * size)
+  // Anisotropic directional hair-strand relief (fine horizontal weave, soft vertical tuft streaks).
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = y * size + x
+      const h1 = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453
+      const noise = h1 - Math.floor(h1)
+      const strand = Math.sin(x * 0.72 + Math.sin(y * 0.16) * 2.1) * 0.35 + Math.cos(y * 0.48 + x * 0.18) * 0.25
+      height[i] = 0.5 + strand * 0.28 + (noise - 0.5) * 0.44
+    }
+  }
+  const normalData = new Uint8Array(size * size * 4)
+  const roughData = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = y * size + x
+      const l = height[y * size + ((x + size - 1) % size)]
+      const r = height[y * size + ((x + 1) % size)]
+      const d = height[((y + size - 1) % size) * size + x]
+      const u = height[((y + 1) % size) * size + x]
+      let nx = (l - r) * 1.4
+      let ny = (d - u) * 0.9
+      const inv = 1 / Math.hypot(nx, ny, 1)
+      nx *= inv
+      ny *= inv
+      const o = i * 4
+      normalData[o] = Math.round((nx * 0.5 + 0.5) * 255)
+      normalData[o + 1] = Math.round((ny * 0.5 + 0.5) * 255)
+      normalData[o + 2] = Math.round(inv * 255)
+      normalData[o + 3] = 255
+      const rv = Math.round(THREE.MathUtils.clamp(192 + (height[i] - 0.5) * 65, 145, 248))
+      roughData[o] = roughData[o + 1] = roughData[o + 2] = rv
+      roughData[o + 3] = 255
+    }
+  }
+  const normalMap = new THREE.DataTexture(normalData, size, size, THREE.RGBAFormat)
+  const roughnessMap = new THREE.DataTexture(roughData, size, size, THREE.RGBAFormat)
+  for (const map of [normalMap, roughnessMap]) {
+    map.wrapS = map.wrapT = THREE.RepeatWrapping
+    map.repeat.set(5, 5)
+    map.needsUpdate = true
+  }
+  furMapsCache = { normalMap, roughnessMap }
+  return furMapsCache
+}
 
 /** Procedural fallback used when a cat/dog model fails to load. */
 export function makeChibiRider(character: Character): AnimatedRider {
@@ -46,7 +106,7 @@ export function makeChibiRider(character: Character): AnimatedRider {
   drive.setLoop(THREE.LoopRepeat, Infinity).play()
   const victory = mixer.clipAction(victoryDance(character.id))
   victory.setLoop(THREE.LoopRepeat, Infinity)
-  return { root, mixer, drive, victory }
+  return { root, inner, headBone: chibi.head, mixer, drive, victory }
 }
 
 /** Select the matching authored cat or dog driver model. */
@@ -87,8 +147,103 @@ function victoryDance(characterId: string): THREE.AnimationClip {
 }
 
 /**
+ * Upgrade the cute cat & dog GLB materials into realistic PBR fur, wet glossy eyes/nose,
+ * brushed metallic collar tags, and velvety inner-ear/blush materials — preserving their iconic look.
+ */
+function realisticDriverMaterial(source: THREE.Material, character: Character): THREE.Material {
+  const src = source as THREE.MeshStandardMaterial
+  const name = (src.name || '').toLowerCase()
+  const { normalMap, roughnessMap } = getFurMaps()
+
+  if (name.includes('eye_glints') || name.includes('glint')) {
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: '#ffffff',
+      emissive: '#ffffff',
+      emissiveIntensity: 0.38,
+      roughness: 0.04,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.02,
+    })
+  }
+  if (name.includes('eyes_nose') || name.includes('eye') || name.includes('nose')) {
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: '#18151d',
+      roughness: 0.05,
+      metalness: 0.04,
+      clearcoat: 1,
+      clearcoatRoughness: 0.03,
+      ior: 1.48,
+      reflectivity: 0.9,
+      envMapIntensity: 1.7,
+    })
+  }
+  if (name.includes('tag')) {
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: '#f5c44c',
+      metalness: 0.9,
+      roughness: 0.18,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.4,
+    })
+  }
+  if (name.includes('collar')) {
+    const collarCol = new THREE.Color(character.kartAccent).lerp(src.color ?? new THREE.Color('#ff6e61'), 0.35)
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: collarCol,
+      roughness: 0.42,
+      metalness: 0.06,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.3,
+      envMapIntensity: 1.0,
+    })
+  }
+  if (name.includes('ear_inner') || name.includes('blush')) {
+    const softBase = src.color ? src.color.clone() : new THREE.Color('#ffa8b8')
+    return new THREE.MeshPhysicalMaterial({
+      name: src.name,
+      color: softBase,
+      roughness: 0.72,
+      metalness: 0,
+      sheen: 0.45,
+      sheenRoughness: 0.68,
+      sheenColor: softBase.clone().lerp(new THREE.Color('#ffffff'), 0.4),
+    })
+  }
+  // Fur zones: warm_coat, cream, markings — get realistic plush hair micro-detail + soft sheen!
+  let furColor: THREE.Color
+  if (name.includes('cream')) {
+    furColor = new THREE.Color(character.belly).lerp(src.color ?? new THREE.Color('#fff1dc'), 0.25)
+  } else if (name.includes('markings')) {
+    furColor = new THREE.Color(character.furDark).lerp(src.color ?? new THREE.Color(character.furDark), 0.18)
+  } else {
+    furColor = new THREE.Color(character.fur).lerp(src.color ?? new THREE.Color(character.fur), 0.18)
+  }
+  const sheenHighlight = furColor.clone().lerp(new THREE.Color('#ffffff'), 0.45)
+  return new THREE.MeshPhysicalMaterial({
+    name: src.name,
+    color: furColor,
+    map: src.map ?? null,
+    normalMap,
+    normalScale: new THREE.Vector2(name.includes('cream') ? 0.22 : 0.3, name.includes('cream') ? 0.22 : 0.3),
+    roughnessMap,
+    roughness: 0.84,
+    metalness: 0,
+    sheen: 0.82,
+    sheenRoughness: 0.62,
+    sheenColor: sheenHighlight,
+    envMapIntensity: 0.85,
+  })
+}
+
+/**
  * Clone the rig per kart, scale it to RIDER_HEIGHT with its feet on y = 0, face it forward (+z, the
- * kart's nose), and tint it by racer. Call seatRiderOnKart to place it on a kart.
+ * kart's nose), and apply realistic breed-matched fur, eye, nose & collar materials.
  */
 export function makeAnimatedRider(character: Character, asset: DriverAsset): AnimatedRider | undefined {
   const model = cloneSkinned(asset.scene)
@@ -100,19 +255,19 @@ export function makeAnimatedRider(character: Character, asset: DriverAsset): Ani
   model.scale.setScalar(scale)
   model.position.y = -bounds.min.y * scale
   model.rotation.y = 0
+
+  let headBone: THREE.Object3D | undefined
+  let tailBone: THREE.Object3D | undefined
   model.traverse(object => {
+    if (object.name === 'head') headBone = object
+    else if (object.name === 'tail') tailBone = object
     const mesh = object as THREE.Mesh
     if (!mesh.isMesh) return
     mesh.castShadow = true
     mesh.receiveShadow = true
-    const tint = new THREE.Color(character.fur)
-    mesh.material = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map(material => {
-      const copy = material.clone() as THREE.MeshStandardMaterial
-      // Keep the model's authored fur and face textures intact; use only a subtle racer tint.
-      if (copy.color) copy.color.lerp(tint, copy.map ? 0.1 : 0.18)
-      copy.needsUpdate = true
-      return copy
-    })
+    mesh.material = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map(material =>
+      realisticDriverMaterial(material, character),
+    )
     if (Array.isArray(mesh.material) && mesh.material.length === 1) mesh.material = mesh.material[0]
   })
   const inner = new THREE.Group()
@@ -122,23 +277,20 @@ export function makeAnimatedRider(character: Character, asset: DriverAsset): Ani
   root.add(inner)
   const clips = asset.animations.length ? asset.animations : [new THREE.AnimationClip('drive', 1, [])]
   const mixer = new THREE.AnimationMixer(inner)
-  // A seated pet uses its idle clip, so its legs do not churn in the air. Fall back to a walk or whatever exists.
   const driveClip = clips.find(clip => /idle|sit/i.test(clip.name)) ?? clips.find(clip => /walk|run|hop|drive/i.test(clip.name)) ?? clips[0]
   const drive = mixer.clipAction(driveClip)
   drive.setLoop(THREE.LoopRepeat, Infinity).play()
   const victoryClip = clips.find(clip => /victory|celebrat|dance|cheer|win/i.test(clip.name)) ?? victoryDance(character.id)
   const victory = mixer.clipAction(victoryClip)
   victory.setLoop(THREE.LoopRepeat, Infinity)
-  return { root, mixer, drive, victory }
+  return { root, inner, headBone, tailBone, mixer, drive, victory }
 }
 
 /**
- * Sit the rider in the kart. It is centred over the body, and its feet sit SEAT_DEPTH of the way up
- * the body from the floor. The feet therefore never go below the kart, and the lower part of the pet
- * is hidden inside the body while the head and shoulders show above the roof. `body` is the kart's
- * body group, and the rider root becomes its child.
+ * Sit the rider inside the kart cockpit, centered laterally and positioned just behind the steering cowl
+ * so the cat/dog's face, ears, collar & front paws sit authentically inside the driver bay.
  */
-export function seatRiderOnKart(rider: AnimatedRider, body: THREE.Object3D): void {
+export function seatRiderOnKart(rider: AnimatedRider, body: THREE.Object3D, profileId?: string): void {
   body.updateMatrixWorld(true)
   const bodyBox = new THREE.Box3().setFromObject(body)
   if (bodyBox.isEmpty()) return
@@ -146,8 +298,10 @@ export function seatRiderOnKart(rider: AnimatedRider, body: THREE.Object3D): voi
   const centre = body.worldToLocal(worldCentre.clone())
   const floor = body.worldToLocal(new THREE.Vector3(worldCentre.x, bodyBox.min.y, worldCentre.z)).y
   const roof = body.worldToLocal(new THREE.Vector3(worldCentre.x, bodyBox.max.y, worldCentre.z)).y
-  rider.root.position.set(centre.x, floor + (roof - floor) * SEAT_DEPTH, centre.z)
-  // Keep the pet's face and upper body visible above the cockpit while sizing it to the kart.
-  rider.root.scale.setScalar(THREE.MathUtils.clamp(bodyBox.getSize(new THREE.Vector3()).z / 2.1, 0.94, 1.08))
+  const length = bodyBox.max.z - bodyBox.min.z
+  const depthFactor = profileId === 'monster' ? 0.48 : SEAT_DEPTH
+  const zBias = -0.1
+  rider.root.position.set(centre.x, floor + (roof - floor) * depthFactor, centre.z + zBias)
+  rider.root.scale.setScalar(THREE.MathUtils.clamp(length / 3.05, 0.94, 1.12))
   body.add(rider.root)
 }

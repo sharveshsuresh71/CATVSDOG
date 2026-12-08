@@ -19,6 +19,7 @@ export type ItemHooks = {
   hit(victim: Racer, by: Racer | null, kind: 'bee' | 'taffy'): void
   blocked(victim: Racer): void
   got(racer: Racer): void
+  vfx?(id: number, owner: Racer, target?: Racer | null): void
 }
 
 type Crate = { mesh: THREE.Group; pos: THREE.Vector3; respawn: number; spin: number }
@@ -159,7 +160,8 @@ export class Items {
       }
       for (const r of racers) {
         if (r.respawnTime > 0 || r.eliminated) continue
-        if (r.position.distanceToSquared(c.pos) < 2.3 * 2.3) {
+        const pickR = r.magnetTime > 0 ? 5.8 : 2.3
+        if (r.position.distanceToSquared(c.pos) < pickR * pickR) {
           this.breakCrate(c, r)
           if (!r.item && r.roulette <= 0) {
             r.roulette = CONFIG.items.roulette
@@ -182,6 +184,7 @@ export class Items {
       }
       r.shieldTime = Math.max(0, r.shieldTime - dt)
       r.cheeseShieldTime = Math.max(0, r.cheeseShieldTime - dt)
+      r.magnetTime = Math.max(0, r.magnetTime - dt)
       r.goo = Math.max(0, r.goo - dt)
       r.incomingBee = 0
     }
@@ -352,12 +355,14 @@ export class Items {
   fire(r: Racer, kind: ItemKind, ordered: Racer[]): ItemKind {
     const k = r.kart
     const fwd = k.forward.clone()
+    const isCat = r.character.group === 'cat'
+    const idx = ordered.indexOf(r)
+    const ahead = idx > 0 ? ordered[idx - 1] : null
     switch (kind) {
       case 'fish': {
-        const idx = ordered.indexOf(r)
-        const target = idx > 0 ? ordered[idx - 1] : null
-        this.launchFish(r, target)
+        this.launchFish(r, ahead)
         this.hooks.sfx('beeLaunch', r.position)
+        this.hooks.vfx?.(isCat ? 10 : 17, r, ahead)
         break
       }
       case 'bone':
@@ -367,26 +372,32 @@ export class Items {
       case 'banana':
         this.dropBanana(r)
         this.hooks.sfx('taffyDrop', r.position)
+        if (isCat) this.hooks.vfx?.(11, r)
         break
       case 'cheese':
         r.cheeseShieldTime = CONFIG.items.cheeseShieldSeconds
         this.fx.ring(r.position, '#ffd84d', 20, 7, 1)
         this.hooks.sfx('shieldUp', r.position)
+        if (!isCat) r.magnetTime = Math.max(r.magnetTime, 4.0)
+        this.hooks.vfx?.(isCat ? 6 : 15, r)
         break
       case 'bubble':
         r.shieldTime = CONFIG.items.shieldSeconds
         this.fx.ring(r.position, '#9ff4ff', 20, 7, 1)
         this.hooks.sfx('shieldUp', r.position)
+        this.hooks.vfx?.(isCat ? 8 : 16, r)
         break
       case 'rocket':
         k.boost(CONFIG.items.rocketSeconds, CONFIG.items.rocketPower)
         k.cancelDrift()
         this.fx.ring(r.position.clone().addScaledVector(fwd, -1.5), '#ff663e', 18, 8, 0.5)
         this.hooks.sfx('pepper', r.position)
+        this.hooks.vfx?.(isCat ? 19 : 13, r)
         break
       case 'paw':
         this.pawSlap(r, ordered)
         this.hooks.sfx('beeHit', r.position)
+        this.hooks.vfx?.(isCat ? 12 : 18, r, ahead)
         break
       case 'thunder':
         k.boost(CONFIG.items.thunderSeconds, CONFIG.items.thunderPower)
@@ -395,6 +406,7 @@ export class Items {
         this.fx.ring(r.position, '#fff08a', 22, 9, 1)
         this.addPulse(r.position, '#c0a5ff')
         this.hooks.sfx('pepper', r.position)
+        this.hooks.vfx?.(isCat ? 21 : 14, r, ahead)
         break
     }
     return kind

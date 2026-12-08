@@ -53,6 +53,7 @@ export const RACING_MODELS = [
   'pitsGarage', 'pitsGarageClosed', 'pitsGarageCorner', 'pitsOffice', 'pitsOfficeCorner', 'pitsOfficeRoof',
   'overhead', 'overheadLights', 'overheadRound', 'overheadRoundColored',
   'radarEquipment', 'camera_exclusive',
+  'sedan', 'sedan-premium', 'raceCarRed', 'raceCarWhite', 'raceCarOrange', 'raceCarGreen',
   'treeLarge', 'treeSmall', 'grass',
 ] as const
 

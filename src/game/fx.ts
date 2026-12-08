@@ -30,10 +30,56 @@ export const AMBIENT_THEMES: Record<string, AmbientTheme> = {
   'volcano-rush': { colors: ['#ff8a3d', '#ff5a2a', '#ffc24a'], rise: [1.2, 2.2], sway: 0.9, life: [1.8, 3], size: [0.1, 0.2], drag: 0.1, spin: 1.5 },
 }
 
+function makeShapeTexture(kind: 'paw' | 'bone' | 'spark'): THREE.CanvasTexture {
+  const size = 64
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  g.clearRect(0, 0, size, size)
+  g.fillStyle = '#ffffff'
+  if (kind === 'paw') {
+    // Central pad + 4 toe beans
+    g.beginPath()
+    g.ellipse(32, 40, 14, 11, 0, 0, Math.PI * 2)
+    g.fill()
+    for (const [x, y, rx, ry, rot] of [
+      [14, 24, 5.2, 7.2, -0.35],
+      [25, 16, 5.2, 7.5, -0.12],
+      [39, 16, 5.2, 7.5, 0.12],
+      [50, 24, 5.2, 7.2, 0.35],
+    ]) {
+      g.beginPath()
+      g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2)
+      g.fill()
+    }
+  } else if (kind === 'bone') {
+    g.fillRect(18, 26, 28, 12)
+    for (const [x, y] of [
+      [16, 23], [16, 41], [48, 23], [48, 41],
+    ]) {
+      g.beginPath()
+      g.arc(x, y, 7.5, 0, Math.PI * 2)
+      g.fill()
+    }
+  } else {
+    const grd = g.createRadialGradient(32, 32, 2, 32, 32, 30)
+    grd.addColorStop(0, 'rgba(255,255,255,1)')
+    grd.addColorStop(0.4, 'rgba(255,255,255,0.75)')
+    grd.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grd
+    g.fillRect(0, 0, size, size)
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 export class Fx {
   readonly glow: ParticlePool
   readonly puffs: ParticlePool
   readonly bits: ParticlePool
+  readonly paws: ParticlePool
+  readonly bones: ParticlePool
   readonly skids = new SkidMarks(900)
   private readonly ambient: ParticlePool
   private ambientTimer = 0
@@ -44,8 +90,12 @@ export class Fx {
     this.glow = new ParticlePool(new THREE.OctahedronGeometry(0.5, 0), 900, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
     this.puffs = new ParticlePool(new THREE.IcosahedronGeometry(0.5, 0), 500, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.85, depthWrite: false, flatShading: true, roughness: 1 }))
     this.bits = new ParticlePool(new THREE.BoxGeometry(0.5, 0.12, 0.3), 500, new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.5 }))
+    const shapeGeo = new THREE.PlaneGeometry(0.85, 0.85)
+    shapeGeo.rotateX(-Math.PI / 4)
+    this.paws = new ParticlePool(shapeGeo, 320, new THREE.MeshBasicMaterial({ map: makeShapeTexture('paw'), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }))
+    this.bones = new ParticlePool(shapeGeo, 320, new THREE.MeshBasicMaterial({ map: makeShapeTexture('bone'), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }))
     this.ambient = new ParticlePool(new THREE.OctahedronGeometry(0.5, 0), 160, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
-    scene.add(this.glow.mesh, this.puffs.mesh, this.bits.mesh, this.ambient.mesh, this.skids.mesh)
+    scene.add(this.glow.mesh, this.puffs.mesh, this.bits.mesh, this.paws.mesh, this.bones.mesh, this.ambient.mesh, this.skids.mesh)
   }
 
   /** Quality scaling for particle counts (0.4 on low). */
@@ -58,11 +108,30 @@ export class Fx {
     return Math.floor(v) + (Math.random() < v % 1 ? 1 : 0)
   }
 
-  sparks(at: THREE.Vector3, side: THREE.Vector3, tier: number, intensity = 1, tint?: string): void {
+  teamParticle(team: 'cat' | 'dog', at: THREE.Vector3, vel: THREE.Vector3, color: string, size = 0.55, life = 0.65): void {
+    const pool = team === 'cat' ? this.paws : this.bones
+    pool.spawn({
+      pos: at,
+      vel,
+      life,
+      size,
+      endSize: size * 0.25,
+      color: C(color),
+      gravity: -2.2,
+      drag: 1.8,
+      spin: (Math.random() - 0.5) * 4,
+    })
+  }
+
+  sparks(at: THREE.Vector3, side: THREE.Vector3, tier: number, intensity = 1, tint?: string, team?: 'cat' | 'dog'): void {
     const color = C(tint ?? TIER_COLORS[Math.min(3, tier)])
     for (let i = 0; i < this.n(6 * intensity); i += 1) {
       tmpV.set(side.x * (3 + Math.random() * 4) + (Math.random() - 0.5) * 2.6, 2.5 + Math.random() * 4.5, side.z * (3 + Math.random() * 4) + (Math.random() - 0.5) * 2.6)
       this.glow.spawn({ pos: at, vel: tmpV, life: 0.34 + Math.random() * 0.24, size: tier >= 3 ? 0.39 : 0.31, endSize: 0.04, color: tier >= 3 && Math.random() < 0.4 ? C(['#7ef9ff', '#ff7ae0', '#b2ff7a'][i % 3]) : color, gravity: -18, drag: 1.7 })
+      if (team && i === 0 && tier > 0) {
+        const teamColor = team === 'cat' ? (tier >= 2 ? '#c084fc' : '#67e8f9') : (tier >= 2 ? '#fbbf24' : '#fb923c')
+        this.teamParticle(team, at, tmpV.clone().multiplyScalar(0.5), teamColor, 0.48, 0.45)
+      }
     }
   }
 
@@ -73,12 +142,43 @@ export class Fx {
     }
   }
 
-  flame(at: THREE.Vector3, back: THREE.Vector3, hot = false, intensity = 1, specialColor?: string): void {
+  flame(at: THREE.Vector3, back: THREE.Vector3, hot = false, intensity = 1, specialColor?: string, profileId?: string): void {
     const power = THREE.MathUtils.clamp(intensity, 0.7, 2.2)
-    for (let i = 0; i < this.n(6 * power); i += 1) {
-      tmpV.copy(back).multiplyScalar((4 + Math.random() * 5) * power).add(new THREE.Vector3((Math.random() - 0.5) * 1.2 * power, 0.55 + Math.random() * 1.05, (Math.random() - 0.5) * 1.2 * power))
-      const c = specialColor ? C(Math.random() < 0.35 ? '#ffffff' : specialColor) : hot ? C(Math.random() < 0.5 ? '#ff3b2f' : '#ffb13b') : C(Math.random() < 0.5 ? '#ffd84d' : '#ff8a3d')
-      this.glow.spawn({ pos: at, vel: tmpV, life: 0.24 + Math.random() * 0.2, size: 0.42 + power * 0.15, endSize: 0.025, color: c, gravity: 2, drag: 2.2 })
+    const count = profileId === 'rocket' ? 9 : profileId === 'legendary' ? 8 : 6
+    for (let i = 0; i < this.n(count * power); i += 1) {
+      tmpV.copy(back).multiplyScalar((4 + Math.random() * 5.5) * power).add(
+        tmp.set((Math.random() - 0.5) * 1.25 * power, 0.5 + Math.random() * 1.05, (Math.random() - 0.5) * 1.25 * power),
+      )
+      let c: THREE.Color
+      if (profileId === 'legendary') {
+        c = C(i % 3 === 0 ? '#ffd45c' : i % 3 === 1 ? '#d578ff' : '#fff8d9')
+      } else if (profileId === 'master') {
+        c = C(i % 3 === 0 ? '#42f2d8' : i % 3 === 1 ? '#94ffef' : '#ffffff')
+      } else if (profileId === 'rocket') {
+        c = C(i % 3 === 0 ? '#ff6a2b' : i % 3 === 1 ? '#ffd85c' : '#fff7e0')
+      } else if (profileId === 'speed') {
+        c = C(i % 3 === 0 ? '#36e5ff' : i % 3 === 1 ? '#ffe06a' : '#ffffff')
+      } else if (profileId === 'monster') {
+        c = C(i % 3 === 0 ? '#c9ff47' : i % 3 === 1 ? '#ffa238' : '#fff3b0')
+      } else if (profileId === 'sports') {
+        c = C(i % 3 === 0 ? '#7ce8ff' : i % 3 === 1 ? '#38b6ff' : '#ffffff')
+      } else {
+        c = specialColor
+          ? C(Math.random() < 0.35 ? '#ffffff' : specialColor)
+          : hot
+            ? C(Math.random() < 0.5 ? '#ff3b2f' : '#ffb13b')
+            : C(Math.random() < 0.5 ? '#ffd84d' : '#ff8a3d')
+      }
+      this.glow.spawn({
+        pos: at,
+        vel: tmpV,
+        life: profileId === 'rocket' ? 0.3 + Math.random() * 0.22 : 0.24 + Math.random() * 0.2,
+        size: (profileId === 'rocket' ? 0.5 : 0.42) + power * 0.16,
+        endSize: 0.025,
+        color: c,
+        gravity: profileId === 'legendary' ? 3.5 : 2,
+        drag: profileId === 'speed' ? 1.7 : 2.2,
+      })
     }
   }
 
@@ -160,6 +260,8 @@ export class Fx {
     this.glow.update(dt)
     this.puffs.update(dt)
     this.bits.update(dt)
+    this.paws.update(dt)
+    this.bones.update(dt)
     this.ambient.update(dt)
   }
 
@@ -167,6 +269,8 @@ export class Fx {
     this.glow.clear()
     this.puffs.clear()
     this.bits.clear()
+    this.paws.clear()
+    this.bones.clear()
     this.skids.clear()
   }
 }

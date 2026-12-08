@@ -493,11 +493,11 @@ html[lang='en'] .logo-sub {
 }
 .info-head h3 {
   margin: 0;
-  font: 900 34px / 1 var(--display);
-  color: var(--c);
-  -webkit-text-stroke: 7px var(--ink);
+  font: 900 32px / 1.05 var(--display);
+  color: var(--c, #ffd84d);
+  -webkit-text-stroke: 5px var(--ink);
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--ink);
+  text-shadow: 0 3px 0 var(--ink);
 }
 .tag {
   font: 800 13px var(--display);

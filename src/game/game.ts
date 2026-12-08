@@ -1,4 +1,4 @@
-﻿import * as THREE from 'three'
+import * as THREE from 'three'
 import { Sequencer, type Audio, type LoopVoice } from '../engine/audio'
 import type { Input } from '../engine/input'
 import { Physics } from '../engine/physics'
@@ -11,8 +11,8 @@ import { CONFIG, type ItemKind } from './config'
 import { AMBIENT_THEMES, Fx } from './fx'
 import { animateChibi, buildChibiRacer, type ChibiRacer } from './chibi'
 import { Items } from './items'
-import { buildKart, KART_PROFILES, type KartCustomization, type KartProfileId, type KartView } from './kartModel'
-import { driverFor, makeAnimatedRider, seatRiderOnKart, type DriverModels } from './animated-rider'
+import { buildKart, KART_PROFILES, updateKartSpecialFx, type KartCustomization, type KartProfileId, type KartView } from './kartModel'
+import { driverFor, makeAnimatedRider, makeChibiRider, seatRiderOnKart, type AnimatedRider, type DriverModels } from './animated-rider'
 import { modeUsesItems, type GameMode } from './modes'
 import { DIFFICULTY_PROFILES, rivalsFor, type Difficulty } from './difficulty'
 import { powerFor, type PowerVfx } from './powers'
@@ -113,7 +113,7 @@ export class Game {
   private squeal?: LoopVoice
   private wind?: LoopVoice
   private buzz?: LoopVoice
-  private showroom?: { view: KartView; id: string }
+  private showroom?: { view: KartView; rider?: AnimatedRider; id: string }
   private selectSnap = false
   private showroomReach = 3
   private showroomHeight = 1.2
@@ -126,7 +126,7 @@ export class Game {
   private eliminationTimer = 0
   private podium?: THREE.Group
   /** Podium characters for places 1 to 3, animated by updatePodium. */
-  private podiumActors: { chibi: ChibiRacer; place: number }[] = []
+  private podiumActors: { rider?: AnimatedRider; chibi?: ChibiRacer; place: number }[] = []
   /** Race replay: poses recorded at 30 Hz from the start of the race, and the playback clock while it plays. */
   private replayFrames: { t: number; pos: Float32Array; yaw: Float32Array }[] = []
   private replayAccum = 0
@@ -158,16 +158,24 @@ export class Game {
     })
     registerSounds(audio)
     this.music = new Sequencer(audio)
-    // Showroom podium on the lawn beside the start straight.
+    // Showroom podium grounded neatly on the flattened lawn terrace beside the start straight.
     const smp = this.track.main.at(this.track.length - 60)
-    this.showroomAt = smp.pos.clone().addScaledVector(smp.right, -(WALL + 16))
-    this.showroomAt.y = smp.pos.y + 34
-    const podium = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.8, 0.6, 16), new THREE.MeshStandardMaterial({ color: '#ffe3f0', flatShading: true, roughness: 0.4 }))
-    podium.position.copy(this.showroomAt).setY(this.showroomAt.y - 0.3)
+    const lawnPos = smp.pos.clone().addScaledVector(smp.right, -(WALL + 16))
+    const groundY = smp.pos.y - 0.12
+    this.showroomAt = lawnPos.clone().setY(groundY + 0.45)
+    const podium = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.8, 4.3, 0.45, 32),
+      new THREE.MeshPhysicalMaterial({ color: '#2b323d', roughness: 0.35, metalness: 0.55, clearcoat: 0.6 }),
+    )
+    podium.position.set(lawnPos.x, groundY + 0.225, lawnPos.z)
     podium.receiveShadow = true
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.18, 6, 32), new THREE.MeshStandardMaterial({ color: '#ff6fa8', flatShading: true }))
+    podium.castShadow = true
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(3.85, 0.12, 12, 48),
+      new THREE.MeshBasicMaterial({ color: '#42f2d8', toneMapped: false }),
+    )
     ring.rotation.x = Math.PI / 2
-    ring.position.copy(this.showroomAt)
+    ring.position.set(lawnPos.x, groundY + 0.44, lawnPos.z)
     this.scene.add(podium, ring)
     this.startAttract()
   }
@@ -311,13 +319,11 @@ export class Game {
     const character = characterById(id)
     const view = buildKart(character, kartId, customization)
     const asset = driverFor(this.driverModels, character)
-    const rider = asset ? makeAnimatedRider(character, asset) : undefined
-    if (rider) {
-      view.driver.visible = false
-      // Keep the showroom seat bounds based on the vehicle body, not the hidden fallback driver.
-      view.body.remove(view.driver)
-      seatRiderOnKart(rider, view.body)
-    }
+    const rider = (asset ? makeAnimatedRider(character, asset) : undefined) ?? makeChibiRider(character)
+    view.driver.visible = false
+    // Keep the showroom seat bounds based on the vehicle body, not the hidden fallback driver.
+    view.body.remove(view.driver)
+    seatRiderOnKart(rider, view.body, kartId)
     view.root.position.copy(this.showroomAt)
     view.root.traverse(o => ((o as THREE.Mesh).castShadow = true))
     view.root.updateMatrixWorld(true)
@@ -327,7 +333,7 @@ export class Game {
     this.showroomReach = Math.max(size.x, size.z)
     this.showroomHeight = size.y
     this.scene.add(view.root)
-    this.showroom = { view, id: key }
+    this.showroom = { view, rider, id: key }
     this.fx.confetti(this.showroomAt.clone().setY(this.showroomAt.y + 2.6), 10, 0.6)
   }
 
@@ -955,16 +961,28 @@ export class Game {
       base.castShadow = true
       base.receiveShadow = true
       group.add(base)
-      const chibi = buildChibiRacer(racer.character)
-      chibi.baseY = step.height
-      chibi.root.position.set(step.x, step.height, 0)
-      chibi.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
-      group.add(chibi.root)
+      const asset = driverFor(this.driverModels, racer.character)
+      const animated = asset ? makeAnimatedRider(racer.character, asset) : undefined
+      let chibi: ChibiRacer | undefined
+      if (animated) {
+        animated.drive.stop()
+        animated.victory.reset().play()
+        animated.root.scale.setScalar(1.22)
+        animated.root.position.set(step.x, step.height, 0)
+        animated.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+        group.add(animated.root)
+      } else {
+        chibi = buildChibiRacer(racer.character)
+        chibi.baseY = step.height
+        chibi.root.position.set(step.x, step.height, 0)
+        chibi.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+        group.add(chibi.root)
+      }
       const kart = buildKart(racer.character, racer.kartId)
       kart.root.position.set(step.x, 0, 3.2)
       kart.root.traverse(o => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
       group.add(kart.root)
-      this.podiumActors.push({ chibi, place })
+      this.podiumActors.push({ rider: animated, chibi, place })
     })
     this.scene.add(group)
     this.podium = group
@@ -976,9 +994,15 @@ export class Game {
     const t = this.time - this.podiumStart
     for (const actor of this.podiumActors) {
       const winner = actor.place === 1
-      animateChibi(actor.chibi, t, winner ? 'mvp' : 'cheer')
-      if (winner && Math.random() < dt * 3) {
-        const at = actor.chibi.root.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 3, 0))
+      if (actor.rider) {
+        actor.rider.mixer.timeScale = winner ? 1.55 : 1.0
+        actor.rider.mixer.update(dt)
+      } else if (actor.chibi) {
+        animateChibi(actor.chibi, t, winner ? 'mvp' : 'cheer')
+      }
+      const targetRoot = actor.rider?.root ?? actor.chibi?.root
+      if (winner && targetRoot && Math.random() < dt * 3) {
+        const at = targetRoot.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 3, 0))
         this.fx.confetti(at, 8, 0.6)
       }
     }
@@ -1076,23 +1100,26 @@ export class Game {
       this.cam.camera.updateProjectionMatrix()
     } else if (this.mode === 'select') {
       if (this.showroom) {
-        this.showroom.view.root.rotation.y = this.time * 0.6
+        this.showroom.view.root.rotation.y = this.time * 0.55
         this.showroom.view.head.rotation.y = Math.sin(this.time * 1.3) * 0.4
+        this.showroom.rider?.mixer.update(dt)
+        updateKartSpecialFx(this.showroom.view, this.time, 0.55, true, false)
       }
       const c = this.showroomAt.clone()
       const smp = this.track.main.at(this.track.length - 60)
       const side = smp.right.clone().multiplyScalar(-1)
       const reach = Math.max(3, this.showroomReach)
       const bodyH = Math.max(1.2, this.showroomHeight)
-      const dist = Math.max(8.4, reach * 1.9 + 2.4)
-      const camTarget = c.clone().add(new THREE.Vector3(0, Math.min(2.4, 0.9 + bodyH * 0.5), 0)).addScaledVector(smp.tan, -1.9)
-      const desired = c.clone().addScaledVector(side, -dist).addScaledVector(smp.tan, -1.8).add(new THREE.Vector3(0, Math.max(3.0, bodyH * 1.5 + 1.2), 0))
+      const dist = Math.max(6.8, reach * 1.55 + 1.8)
+      // Frame the rotating kart cleanly in the lower-right open stage away from UI panels.
+      const camTarget = c.clone().add(new THREE.Vector3(0, Math.min(2.1, 0.8 + bodyH * 0.45), 0)).addScaledVector(smp.tan, -1.6)
+      const desired = c.clone().addScaledVector(side, -dist).addScaledVector(smp.tan, -1.5).add(new THREE.Vector3(0, Math.max(2.3, bodyH * 1.2 + 0.9), 0))
       if (this.selectSnap) {
         this.selectSnap = false
-        this.cam.camera.position.copy(desired).addScaledVector(side, -3).add(new THREE.Vector3(0, 1.5, 0))
-        this.cam.camera.fov = 48
+        this.cam.camera.position.copy(desired)
+        this.cam.camera.fov = 40
       }
-      this.cam.camera.position.lerp(desired, 1 - Math.exp(-4 * dt))
+      this.cam.camera.position.lerp(desired, 1 - Math.exp(-6 * dt))
       this.cam.camera.lookAt(camTarget)
       this.cam.camera.fov += (40 - this.cam.camera.fov) * (1 - Math.exp(-4 * dt))
       this.cam.camera.updateProjectionMatrix()

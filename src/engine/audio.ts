@@ -23,6 +23,8 @@ export class Audio {
   private master: GainNode
   private music: GainNode
   private sfx: GainNode
+  private environment: GainNode
+  private weather: GainNode
   private buffers = new Map<string, AudioBuffer>()
   private recipes = new Map<string, Recipe>()
   private noiseBuffer: AudioBuffer
@@ -33,11 +35,15 @@ export class Audio {
     this.master = this.ctx.createGain()
     this.music = this.ctx.createGain()
     this.sfx = this.ctx.createGain()
+    this.environment = this.ctx.createGain()
+    this.weather = this.ctx.createGain()
     const comp = this.ctx.createDynamicsCompressor()
     comp.threshold.value = -14
     comp.ratio.value = 4
     this.music.connect(this.master)
     this.sfx.connect(this.master)
+    this.environment.connect(this.master)
+    this.weather.connect(this.master)
     this.master.connect(comp).connect(this.ctx.destination)
     const len = this.ctx.sampleRate * 1.5
     this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate)
@@ -53,6 +59,18 @@ export class Audio {
     return this.sfx
   }
 
+  get envBus(): GainNode {
+    return this.environment
+  }
+
+  get weatherBus(): GainNode {
+    return this.weather
+  }
+
+  get noise(): AudioBuffer {
+    return this.noiseBuffer
+  }
+
   get running(): boolean {
     return this.ctx.state === 'running'
   }
@@ -66,6 +84,15 @@ export class Audio {
     const t = this.ctx.currentTime
     this.music.gain.setTargetAtTime(muted ? 0 : music * 0.5, t, 0.05)
     this.sfx.gain.setTargetAtTime(muted ? 0 : sfx * 0.85, t, 0.05)
+  }
+
+  setAllVolumes(opts: { music: number; sfx: number; environment: number; weather: number; muted?: boolean }): void {
+    const t = this.ctx.currentTime
+    const m = !!opts.muted
+    this.music.gain.setTargetAtTime(m ? 0 : opts.music * 0.5, t, 0.05)
+    this.sfx.gain.setTargetAtTime(m ? 0 : opts.sfx * 0.85, t, 0.05)
+    this.environment.gain.setTargetAtTime(m ? 0 : opts.environment * 0.65, t, 0.08)
+    this.weather.gain.setTargetAtTime(m ? 0 : opts.weather * 0.72, t, 0.08)
   }
 
   /** Duck the music (e.g. pause menu). */

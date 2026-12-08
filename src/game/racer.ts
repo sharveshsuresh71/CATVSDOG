@@ -8,7 +8,7 @@ import type { Character } from './characters'
 import { specFor, type ItemKind } from './config'
 import { makeAnimatedRider, makeChibiRider, seatRiderOnKart, type AnimatedRider, type DriverAsset } from './animated-rider'
 import { TIER_COLORS, type Fx } from './fx'
-import { buildKart, kartProfileById, kartScaleFor, type KartCustomization, type KartView, type KartProfileId } from './kartModel'
+import { buildKart, kartProfileById, kartScaleFor, updateKartSpecialFx, type KartCustomization, type KartView, type KartProfileId } from './kartModel'
 import { createProgress, type Progress } from './rules'
 import { Tracker, type Track } from './track'
 
@@ -48,6 +48,8 @@ export class Racer {
   incomingBee = 0
   finishPlace = 0
   nitroCharge = 100
+  nitroWasActive = false
+  magnetTime = 0
   eliminated = false
   goo = 0
   wrongWay = 0
@@ -65,6 +67,12 @@ export class Racer {
   private readonly goo3d: THREE.Mesh
   private readonly cheeseGuard: THREE.Group
   private readonly rp = new THREE.Vector3()
+  private readonly tmpFwd = new THREE.Vector3()
+  private readonly tmpRight = new THREE.Vector3()
+  private readonly tmpWp = new THREE.Vector3()
+  private readonly tmpBack = new THREE.Vector3()
+  private readonly tmpPush = new THREE.Vector3()
+  private readonly tmpYawEuler = new THREE.Euler()
   private readonly animatedRider?: AnimatedRider
   private celebrating = false
 
@@ -99,7 +107,7 @@ export class Racer {
     this.view.driver.visible = false
     // Remove the hidden fallback before measuring the seat; otherwise its tall bounds lift the real rider into the roof.
     this.view.body.remove(this.view.driver)
-    seatRiderOnKart(this.animatedRider, this.view.body)
+    seatRiderOnKart(this.animatedRider, this.view.body, profile?.id)
     this.progress = createProgress(slot.s, track.length)
     if (!isPlayer) {
       this.driver = new SplineDriver({ skill, lane: ((id * 0.37) % 1) * 1.2 - 0.6, bravery: 0.4 + skill * 0.6, wobble: (1 - skill) * 0.5 })
@@ -142,6 +150,7 @@ export class Racer {
     v.shadow.position.set(pos.x, pos.y - this.kart.spec.rideHeight + 0.06, pos.z)
     v.shadow.rotation.z = -yaw
     if (this.animatedRider) this.animatedRider.mixer.update(dt)
+    updateKartSpecialFx(v, performance.now() * 0.001, THREE.MathUtils.clamp(Math.abs(speed) / 26, 0, 1.2), false, false)
   }
 
   get position(): THREE.Vector3 {
@@ -173,8 +182,8 @@ export class Racer {
     v.root.rotation.set(0, yaw, 0)
     // Align to the ground normal (pitch/roll), smoothed.
     const n = k.groundNormal
-    const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw))
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x)
+    const fwd = this.tmpFwd.set(Math.sin(yaw), 0, Math.cos(yaw))
+    const right = this.tmpRight.set(-fwd.z, 0, fwd.x)
     const targetPitch = k.grounded ? -Math.asin(THREE.MathUtils.clamp(n.x * fwd.x + n.z * fwd.z, -0.6, 0.6)) : THREE.MathUtils.clamp(-k.velocity.y * 0.025, -0.35, 0.3)
     this.pitch = THREE.MathUtils.damp(this.pitch, targetPitch, 10, dt)
     const steer = k.drifting ? k.driftDir * 0.6 + this.input.steer * 0.4 : this.input.steer
@@ -193,13 +202,25 @@ export class Racer {
     // Driver: lean into turns, bob with speed, look toward the drift.
     const hitT = this.hitPose > 0 ? this.hitPose / 0.35 : 0
     const attackT = this.attackPose > 0 ? this.attackPose / 0.25 : 0
+    const speedRatio = THREE.MathUtils.clamp(Math.abs(k.speed) / Math.max(1, k.spec.maxSpeed), 0, 1.35)
+    const boosting = k.boostTime > 0
+    if (this.animatedRider) {
+      this.animatedRider.root.rotation.set(
+        attackT * 0.14 - hitT * 0.22 + (boosting ? -0.08 : 0),
+        -steer * 0.16 + hitT * Math.sin(time * 28) * 0.12,
+        this.lean * 0.65,
+      )
+      if (this.animatedRider.tailBone) {
+        this.animatedRider.tailBone.rotation.y = Math.sin(time * (boosting ? 18 : 7)) * (boosting ? 0.35 : 0.14)
+      }
+    }
     v.head.rotation.set(Math.sin(time * 9) * 0.03 * Math.min(1, Math.abs(k.speed) / 10) + hitT * 0.18, -steer * 0.35 + attackT * 0.28, this.lean * 1.5)
     v.driver.rotation.z = hitT * Math.sin(time * 36) * 0.16
     v.driver.position.z = attackT * 0.08
     v.driver.position.y = Math.abs(Math.sin(time * 14)) * 0.02 * Math.min(1, Math.abs(k.speed) / 12)
+    updateKartSpecialFx(v, time, speedRatio, boosting, k.drifting)
     if (v.glow) {
       const glowMaterial = v.glow.material as THREE.MeshBasicMaterial
-      const boosting = k.boostTime > 0
       glowMaterial.opacity = boosting ? 0.2 + 0.06 * Math.sin(time * 22) : 0.1 + 0.04 * Math.sin(time * 4)
     }
     if (v.tail) v.tail.rotation.x = -0.3 + Math.sin(time * 6) * 0.1 - Math.min(0.6, Math.abs(k.speed) / 40)
@@ -233,36 +254,41 @@ export class Racer {
       return
     }
     // Drift sparks + skid marks.
-    const world = (local: THREE.Vector3) => local.clone().applyEuler(new THREE.Euler(0, yaw, 0)).add(v.root.position)
+    this.tmpYawEuler.set(0, yaw, 0)
+    const worldInto = (local: THREE.Vector3, out: THREE.Vector3) => out.copy(local).applyEuler(this.tmpYawEuler).add(v.root.position)
     if (k.drifting && k.grounded) {
+      this.tmpPush.copy(right).multiplyScalar(-k.driftDir)
       v.sparkPoints.forEach((sp, i) => {
-        const wp = world(sp)
-        if (k.driftTier > 0) fx.sparks(wp, right.clone().multiplyScalar(-k.driftDir), k.driftTier, 0.8, kartProfileById(this.kartId)?.accent)
+        const wp = worldInto(sp, this.tmpWp)
+        if (k.driftTier > 0) fx.sparks(wp, this.tmpPush, k.driftTier, 0.8, kartProfileById(this.kartId)?.accent, this.character.group)
         else if (Math.random() < 0.12) fx.dust(wp, '#cbd1d3', 1, 0.6)
         if (Math.random() < 0.04) fx.dust(wp, '#abb4b8', 1, 0.28)
         const last = this.lastRear[i]
         if (last) fx.skids.add(last, wp)
-        this.lastRear[i] = wp
+        this.lastRear[i] = wp.clone()
       })
     } else this.lastRear = [null, null]
     // A hard stop scrubs the rear tyres and leaves a short puff of tyre smoke.
     if (k.grounded && this.input.brake > 0.68 && Math.abs(k.speed) > 10 && Math.random() < 0.18) {
       const rear = v.sparkPoints[Math.random() < 0.5 ? 0 : 1]
-      fx.dust(world(rear), '#bfc4c9', 1, 0.45)
+      fx.dust(worldInto(rear, this.tmpWp), '#bfc4c9', 1, 0.45)
     }
     // Offroad dust.
-    if (k.grounded && k.surface.speedMul < 0.9 && Math.abs(k.speed) > 6 && Math.random() < 0.2) fx.dust(world(v.sparkPoints[Math.random() < 0.5 ? 0 : 1]), k.surface.speedMul < 0.52 ? '#ffd1ec' : '#fff3d6', 1, 0.8)
+    if (k.grounded && k.surface.speedMul < 0.9 && Math.abs(k.speed) > 6 && Math.random() < 0.2) {
+      fx.dust(worldInto(v.sparkPoints[Math.random() < 0.5 ? 0 : 1], this.tmpWp), k.surface.speedMul < 0.52 ? '#ffd1ec' : '#fff3d6', 1, 0.8)
+    }
     // Boost flames + streaks.
-    const boosting = k.boostTime > 0
+    const profileAccent = kartProfileById(this.kartId)?.accent
+    this.tmpBack.copy(fwd).multiplyScalar(-1)
     v.exhausts.forEach((e, i) => {
-      const wp = world(e)
+      const wp = worldInto(e, this.tmpWp)
       if (boosting) {
         const speedHeat = THREE.MathUtils.clamp(Math.abs(k.speed) / Math.max(1, k.spec.maxSpeed), 0.5, 1.25)
-        const classColor = kartProfileById(this.kartId)?.accent
-        fx.flame(wp, fwd.clone().multiplyScalar(-1), k.boostPower > 1.15, speedHeat * k.boostPower, classColor)
+        fx.flame(wp, this.tmpBack, k.boostPower > 1.15, speedHeat * k.boostPower, profileAccent, this.kartId)
       }
-      this.trails[i].color = boosting ? (kartProfileById(this.kartId)?.accent ?? (k.boostPower > 1.15 ? '#ff7b3d' : TIER_COLORS[Math.max(1, Math.min(3, Math.round((k.boostPower - 1) / 0.06)))])) : this.character.ui
-      this.trails[i].update(world(v.sparkPoints[i]).setY(v.root.position.y + 0.45), right, boosting && k.grounded ? true : boosting)
+      this.trails[i].color = boosting ? (profileAccent ?? (k.boostPower > 1.15 ? '#ff7b3d' : TIER_COLORS[Math.max(1, Math.min(3, Math.round((k.boostPower - 1) / 0.06)))])) : this.character.ui
+      const spWorld = worldInto(v.sparkPoints[i], this.tmpWp).setY(v.root.position.y + 0.45)
+      this.trails[i].update(spWorld, right, boosting)
     })
   }
 

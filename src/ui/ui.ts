@@ -269,6 +269,7 @@ export class Ui {
         this.actions.selectMode(this.selectedMode)
         this.stage = 'character'
         this.previewId = this.selected
+        this.actions.selectChanged(this.selected)
         this.show('select')
         break
       case 'pick':

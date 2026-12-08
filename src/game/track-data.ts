@@ -1,4 +1,4 @@
-﻿export type TrackId = 'pet-city' | 'dog-park' | 'cat-kingdom' | 'candy-island' | 'jungle-chaos' | 'volcano-rush'
+export type TrackId = 'pet-city' | 'dog-park' | 'cat-kingdom' | 'candy-island' | 'jungle-chaos' | 'volcano-rush'
 
 export type TrackInfo = {
   id: TrackId
@@ -8,12 +8,12 @@ export type TrackInfo = {
 
 /** The six courses exposed to the course selector. */
 export const TRACKS: readonly TrackInfo[] = [
-  { id: 'pet-city', name: 'Barcelona Street Circuit', description: 'Race the supplied Barcelona city environment on a clean grand prix circuit.' },
-  { id: 'dog-park', name: 'Scandinavia Mountain Run', description: 'Race through the supplied mountain environment on a clean winding circuit.' },
-  { id: 'cat-kingdom', name: 'Moonview Highway', description: 'Race the supplied moonlit highway environment on a clean night circuit.' },
-  { id: 'candy-island', name: 'Mushroom Grotto', description: 'Race through the supplied mushroom grotto environment on a clean forest circuit.' },
-  { id: 'jungle-chaos', name: 'NJXZ Alpine Circuit', description: 'Race through the supplied NJXZ environment on a clean mountain circuit.' },
-  { id: 'volcano-rush', name: 'Dryptopia Wasteland', description: 'Race through the supplied Dryptopia environment on a clean wasteland circuit.' },
+  { id: 'pet-city', name: 'Barcelona Street Circuit', description: 'Sweep through downtown avenues, grandstands, and long chicanes on a wide city grand prix circuit.' },
+  { id: 'dog-park', name: 'Scandinavia Mountain Run', description: 'Carve along alpine peaks and evergreen valleys on a fast, flowing mountain circuit.' },
+  { id: 'cat-kingdom', name: 'Moonview Highway', description: 'Climb moonlit overpasses and sweeping skyline curves on an elevated night circuit.' },
+  { id: 'candy-island', name: 'Mushroom Grotto', description: 'Twist past candy peaks, frosted arches, and marshmallow hollows on a colorful forest circuit.' },
+  { id: 'jungle-chaos', name: 'NJXZ Alpine Circuit', description: 'Link tight jungle hairpins and fast ridge S-bends on an adventurous mountain circuit.' },
+  { id: 'volcano-rush', name: 'Dryptopia Wasteland', description: 'Charge around ember ridges, obsidian canyons, and volcanic straights on an intense wasteland circuit.' },
 ] as const
 
 export type TrackPalette = {
@@ -32,12 +32,12 @@ export type TrackPalette = {
 }
 
 export const TRACK_PALETTES: Record<TrackId, TrackPalette> = {
-  'pet-city': { road: '#454b50', roadAlt: '#50565a', lane: '#e5d8ae', kerbA: '#777b7d', kerbB: '#c6c7c3', shoulder: '#777a78', ground: '#65765a', groundAlt: '#7c8268', accent: '#d49a70', sky: '#9eb5c5', water: '#668f99', wall: '#4a5053' },
-  'dog-park': { road: '#454b50', roadAlt: '#50565a', lane: '#e5d8ae', kerbA: '#6c805d', kerbB: '#b2b69e', shoulder: '#b2a887', ground: '#58784c', groundAlt: '#70805a', accent: '#c68355', sky: '#99b7c9', water: '#5c9caa', wall: '#536447' },
-  'cat-kingdom': { road: '#8882a5', roadAlt: '#aaa0c3', lane: '#fff3d1', kerbA: '#c27bdb', kerbB: '#f4dcff', shoulder: '#d5c7df', ground: '#8e8da9', groundAlt: '#c1b5d0', accent: '#e5a9ff', sky: '#d6d7ff', water: '#77c8ec', wall: '#64577e' },
-  'candy-island': { road: '#7b4b3f', roadAlt: '#724338', lane: '#f4d9c8', kerbA: '#ff5f8f', kerbB: '#fff4f7', shoulder: '#ffe9c9', ground: '#78d489', groundAlt: '#a6e071', accent: '#ff7aa8', sky: '#ffcfe3', water: '#86e3ff', wall: '#ff5f8f' },
-  'jungle-chaos': { road: '#594b36', roadAlt: '#77603b', lane: '#d5c890', kerbA: '#50a65a', kerbB: '#d1ef85', shoulder: '#927447', ground: '#36794b', groundAlt: '#65a64c', accent: '#ffc34e', sky: '#a9d9a7', water: '#37bfc3', wall: '#365c3d' },
-  'volcano-rush': { road: '#38383f', roadAlt: '#51444b', lane: '#ffbf56', kerbA: '#ff522d', kerbB: '#ffd34b', shoulder: '#68434a', ground: '#514047', groundAlt: '#79504a', accent: '#ff572e', sky: '#e89b75', water: '#f06438', wall: '#342e35' },
+  'pet-city': { road: '#454b50', roadAlt: '#50565a', lane: '#e5d8ae', kerbA: '#cc3b3b', kerbB: '#e6e8ea', shoulder: '#777a78', ground: '#5c7051', groundAlt: '#707b60', accent: '#e08248', sky: '#8cb3d1', water: '#4e8396', wall: '#4a5053' },
+  'dog-park': { road: '#454b50', roadAlt: '#50565a', lane: '#e5d8ae', kerbA: '#6c805d', kerbB: '#b2b69e', shoulder: '#9c9273', ground: '#4f6e44', groundAlt: '#687852', accent: '#c68355', sky: '#8eb2ca', water: '#4b8d9c', wall: '#536447' },
+  'cat-kingdom': { road: '#303642', roadAlt: '#3e4554', lane: '#ffd966', kerbA: '#4d607d', kerbB: '#d8e0eb', shoulder: '#4b5263', ground: '#2a3731', groundAlt: '#3b4a42', accent: '#5fd4ff', sky: '#1a2847', water: '#1b4965', wall: '#3b4457' },
+  'candy-island': { road: '#59483a', roadAlt: '#6b5544', lane: '#e8d9bc', kerbA: '#b85a3a', kerbB: '#efe3d1', shoulder: '#7a654f', ground: '#38683e', groundAlt: '#4f7f48', accent: '#e88a3e', sky: '#94cbd4', water: '#3f95a6', wall: '#524438' },
+  'jungle-chaos': { road: '#524533', roadAlt: '#6b5739', lane: '#d5c890', kerbA: '#478f4f', kerbB: '#c8e079', shoulder: '#806742', ground: '#2f6b41', groundAlt: '#538e46', accent: '#f5b83d', sky: '#95cb9c', water: '#2da8ad', wall: '#325438' },
+  'volcano-rush': { road: '#35343b', roadAlt: '#4b4046', lane: '#ffbf56', kerbA: '#e84828', kerbB: '#ffc947', shoulder: '#5c3c42', ground: '#47383e', groundAlt: '#6b4742', accent: '#ff572e', sky: '#cc7b59', water: '#eb5a2d', wall: '#2e2930' },
 }
 
 export type TrackLayout = {
@@ -50,31 +50,91 @@ export type TrackLayout = {
   itemsAt: [number, number][]
 }
 
-/** Control points are deliberately irregular and each route is a distinct closed loop. */
+/** Six unmistakably distinct track silhouettes, elevations, and non-intersecting shortcuts. */
 export const TRACK_LAYOUTS: Record<TrackId, TrackLayout> = {
+  // 1. Barcelona Street Circuit: Crisp F1 street grid with 90-degree avenues, north chicane bay, and long pit straight.
   'pet-city': {
-    points: [[-160, 110, 0], [-90, 118, 0], [-18, 118, 0], [54, 118, 0], [118, 95, 0], [144, 50, 0], [144, -22, 0], [125, -82, 0], [82, -112, 0], [15, -112, 0], [-52, -112, 0], [-112, -92, 0], [-145, -48, 0], [-145, 24, 0], [-130, 77, 0]],
-    shortcut: { from: [91, 4], via: [[76, -31, 0], [53, -69, 0], [34, -108, 0]], to: [12, -168] }, rampAt: [151, -81], padsAt: [[30, 12], [-63, -123], [-143, -93]], itemsAt: [[91, 4], [-101, -111], [-164, -18]],
+    points: [
+      [-160, 110, 0], [-88, 116, 0], [-14, 116, 0], [56, 116, 0],
+      [122, 108, 0], [148, 66, 0], [148, 2, 0], [144, -68, 0],
+      [112, -108, 0], [52, -110, 0], [18, -76, 0], [-22, -76, 0],
+      [-58, -110, 0], [-122, -106, 0], [-152, -60, 0], [-150, 18, 0], [-142, 74, 0],
+    ],
+    shortcut: { from: [148, 2], via: [[108, -28, 0], [70, -48, 0], [42, -56, 0]], to: [18, -76] },
+    rampAt: [-58, -110],
+    padsAt: [[56, 116], [144, -68], [-150, 18]],
+    itemsAt: [[-14, 116], [112, -108], [-152, -60]],
   },
+  // 2. Scandinavia Mountain Run: Sweeping alpine ridge climb + valley pass curving through mountains.
   'dog-park': {
-    points: [[-140, 70, 0], [-118, 119, 0], [-62, 138, 0], [2, 122, 0], [48, 91, 0], [71, 52, 0], [87, 12, 0], [111, -23, 0], [123, -70, 0], [105, -112, 0], [62, -129, 0], [16, -119, 0], [-15, -88, 0], [-31, -47, 0], [-61, -22, 0], [-87, -48, 0], [-104, -87, 0], [-130, -104, 0], [-157, -77, 0], [-158, -18, 0], [-146, 29, 0]],
-    shortcut: { from: [39, -4], via: [[29, -39, 0], [8, -67, 0], [-7, -105, 0]], to: [-45, -83] }, rampAt: [143, -118], padsAt: [[-29, 14], [62, -164], [-153, -134]], itemsAt: [[99, -30], [-84, -96], [-170, -48]],
+    points: [
+      [-140, 70, 0], [-118, 119, 2], [-62, 138, 6], [2, 122, 10],
+      [48, 91, 13], [71, 52, 14], [87, 12, 11], [111, -23, 8],
+      [123, -70, 5], [105, -112, 2], [62, -129, 0], [16, -119, 1],
+      [-15, -88, 3], [-31, -47, 5], [-61, -22, 6], [-87, -48, 4],
+      [-104, -87, 2], [-130, -104, 1], [-157, -77, 0], [-158, -18, 0], [-146, 29, 0],
+    ],
+    shortcut: { from: [71, 52], via: [[46, 8, 9], [34, -36, 5], [28, -76, 2.5]], to: [16, -119] },
+    rampAt: [-62, 138],
+    padsAt: [[2, 122], [105, -112], [-158, -18]],
+    itemsAt: [[48, 91], [62, -129], [-130, -104]],
   },
+  // 3. Moonview Highway: Sweeping twin-lobe peanut/kidney highway climbing high onto an elevated bridge overpass!
   'cat-kingdom': {
-    points: [[-152, 12, 1], [-119, 65, 2], [-62, 98, 3], [4, 104, 4], [70, 89, 5], [120, 58, 5], [145, 14, 4], [135, -34, 3], [103, -73, 2], [51, -96, 1], [-4, -105, 1], [-57, -91, 2], [-102, -62, 3], [-137, -23, 2]],
-    shortcut: { from: [33, -2], via: [[27, -36, 6.4], [12, -68, 7.5], [4, -90, 8]], to: [-31, -66] }, rampAt: [101, -148], padsAt: [[-97, 22], [52, -158], [-137, -137]], itemsAt: [[92, -27], [-72, -73], [-171, -115]],
+    points: [
+      [-155, 16, 1], [-142, 76, 3], [-92, 114, 7], [-24, 120, 12],
+      [42, 102, 16], [98, 72, 17], [148, 34, 14], [166, -24, 9],
+      [140, -82, 5], [82, -108, 2], [22, -92, 1], [-18, -56, 2],
+      [-58, -54, 4], [-104, -86, 3], [-148, -68, 1], [-164, -26, 1],
+    ],
+    shortcut: { from: [148, 34], via: [[102, 6, 10], [64, -28, 6], [42, -62, 3]], to: [22, -92] },
+    rampAt: [42, 102],
+    padsAt: [[-92, 114], [140, -82], [-104, -86]],
+    itemsAt: [[98, 72], [82, -108], [-148, -68]],
   },
+  // 4. Mushroom Grotto: Distinct 3-lobe trefoil cavern loop winding between mossy chambers and sunken hollow.
   'candy-island': {
-    points: [[-155, 4, 0], [-108, 42, 0], [-51, 57, 0], [12, 44, 0], [68, 12, 0], [113, -26, 0], [139, -73, 0], [129, -121, 0], [88, -148, 0], [36, -137, 1], [5, -106, 2], [-10, -65, 3], [-44, -45, 4], [-83, -55, 3], [-111, -87, 1], [-150, -91, 0], [-175, -58, 0], [-174, -13, 0]],
-    shortcut: { from: [100, -13], via: [[79, -42, 0.4], [50, -65, 0.8], [10, -100, 1.4]], to: [-8, -69] }, rampAt: [-72, -77], padsAt: [[42, 8], [69, -151], [-151, -149]], itemsAt: [[100, -13], [-42, -57], [-170, -61]],
+    points: [
+      [-150, 28, 0], [-124, 86, 2], [-66, 118, 4], [-10, 96, 5],
+      [14, 52, 3], [58, 34, 1], [108, 62, 2], [154, 34, 4],
+      [162, -26, 6], [122, -74, 4], [62, -72, 2], [28, -98, 0],
+      [-12, -138, 1], [-74, -142, 3], [-116, -108, 5], [-102, -58, 3],
+      [-124, -22, 1],
+    ],
+    shortcut: { from: [154, 34], via: [[112, -2, 3], [84, -36, 2.5]], to: [62, -72] },
+    rampAt: [-66, 118],
+    padsAt: [[108, 62], [122, -74], [-116, -108]],
+    itemsAt: [[-10, 96], [28, -98], [-124, -22]],
   },
+  // 5. NJXZ Mountain Circuit: Technical alpine serpentine switchbacks climbing into a sweeping gorge arc.
   'jungle-chaos': {
-    points: [[-165, 38, 0], [-126, 81, 0], [-76, 93, 0], [-42, 64, 0], [-38, 17, 0], [-75, -8, 0], [-111, -6, 0], [-131, -35, 0], [-113, -75, 0], [-66, -94, 0], [-21, -74, 0], [8, -36, 0], [43, -30, 0], [76, -55, 0], [104, -91, 0], [145, -80, 0], [166, -40, 0], [151, 3, 0], [116, 24, 0], [93, 64, 0], [55, 89, 0], [16, 72, 0], [-2, 38, 0]],
-    shortcut: { from: [29, -7], via: [[22, -39, 0], [8, -71, 0], [2, -103, 0]], to: [-20, -74] }, rampAt: [-111, -124], padsAt: [[-34, 12], [55, -164], [-143, -151]], itemsAt: [[87, -33], [-58, -62], [-176, -128]],
+    points: [
+      [-165, 38, 0], [-126, 81, 2], [-76, 93, 5], [-42, 64, 7],
+      [-38, 17, 9], [-75, -8, 10], [-111, -6, 11], [-131, -35, 12],
+      [-113, -75, 10], [-66, -94, 8], [-21, -74, 6], [8, -36, 5],
+      [43, -30, 4], [76, -55, 3], [104, -91, 2], [145, -80, 1],
+      [166, -40, 0], [151, 3, 1], [116, 24, 2], [93, 64, 4],
+      [55, 89, 5], [4, 126, 3], [-62, 138, 2], [-132, 130, 1],
+      [-186, 94, 0], [-196, 36, 0],
+    ],
+    shortcut: { from: [-113, -75], via: [[-66, -52, 7.5], [-28, -38, 6]], to: [8, -36] },
+    rampAt: [-66, -94],
+    padsAt: [[-126, 81], [104, -91], [55, 89]],
+    itemsAt: [[-75, -8], [151, 3], [-62, 138]],
   },
+  // 6. Dryptopia Wasteland: Dramatic volcanic caldera rim spiral & obsidian hairpin wrapping central crater.
   'volcano-rush': {
-    points: [[-165, 4, 0], [-131, 50, 0], [-81, 75, 1], [-32, 70, 2], [8, 45, 3], [16, 8, 3], [-7, -23, 2], [-54, -29, 2], [-81, -55, 3], [-68, -91, 4], [-25, -112, 5], [29, -115, 4], [78, -95, 3], [111, -58, 2], [142, -46, 1], [169, -12, 0], [164, 35, 0], [129, 69, 0], [81, 91, 0], [34, 79, 0]],
-    shortcut: { from: [28, -6], via: [[20, -39, 1], [5, -72, 2], [6, -103, 2.5]], to: [-18, -75] }, rampAt: [105, -151], padsAt: [[-35, 12], [55, -162], [-145, -154]], itemsAt: [[88, -32], [-54, -65], [-177, -126]],
+    points: [
+      [-168, 12, 0], [-146, 68, 3], [-92, 102, 6], [-32, 92, 9],
+      [12, 56, 12], [56, 56, 14], [96, 92, 15], [148, 84, 12],
+      [174, 38, 8], [166, -24, 4], [126, -74, 2], [68, -108, 2],
+      [8, -124, 4], [-56, -118, 6], [-104, -92, 7], [-88, -52, 6],
+      [-116, -24, 5], [-156, -42, 2], [-178, -18, 0],
+    ],
+    shortcut: { from: [174, 38], via: [[124, 4, 6], [96, -38, 4]], to: [68, -108] },
+    rampAt: [8, -124],
+    padsAt: [[-92, 102], [166, -24], [-104, -92]],
+    itemsAt: [[56, 56], [126, -74], [-156, -42]],
   },
 }
 
